@@ -15,7 +15,7 @@ import { whoRan } from './github.js';
 import { attach, goodKey, vobizSays, vobizSound } from './phone.js';
 
 const WEB = path.join(ROOT, 'web');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const HEADERS = {
   'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000', 'cross-origin-opener-policy': 'same-origin', 'referrer-policy': 'strict-origin-when-cross-origin', 'permissions-policy': 'microphone=(self), geolocation=(self)',
   'content-security-policy': "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; worker-src 'self' blob:; frame-ancestors 'none'",

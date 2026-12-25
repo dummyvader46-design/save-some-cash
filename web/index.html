@@ -8,55 +8,72 @@
 <meta name="description" content="An AI that phones the shops near you and bargains for the best price.">
 <title>Save Some Cash</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700&family=Baloo+2:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Serif+Display:ital@0;1&display=swap">
 <link rel="stylesheet" href="/vendor/leaflet.css">
 <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body class="market">
 <header>
-  <a class="logo" href="/">Save Some Cash</a>
-  <nav><a href="/agents">For AI agents</a><span class="made">Voice by Sarvam AI</span></nav>
+  <a class="logo" href="/"><span><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h10l9 9-9 9-10-10Z M8 8h.01 M10 16l6-6"/></svg></span>Save Some Cash</a>
+  <nav><button class="guide" type="button" id="explain">How it works</button><a href="/agents">For AI agents ↗</a></nav>
 </header>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <form method="dialog"><button aria-label="Close" autofocus>×</button></form>
+  <h2 id="guideTitle">How it works</h2>
+  <ol><li>Enter a product and your area. Add the sizes, features or prices you care about.</li><li>Pick nearby shops to call with an operator code, or play the shopkeeper in your browser. The caller asks about stock and negotiates a price.</li><li>Compare quotes and read each conversation. You decide whether to buy.</li></ol>
+</dialog>
 <main>
   <section class="ask">
-    <h1>The shop down the road might be cheaper. We'll ring and ask.</h1>
+    <div class="hero">
+      <div>
+        <h1>Find a better deal<br><em>close to home.</em></h1>
+        <p>Our AI calls nearby shops in your language, checks stock and negotiates a better price.</p>
+      </div>
+      <img src="/market.jpg" alt="" fetchpriority="high">
+    </div>
+    <div class="panel">
+    <h2><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM5 13v8h14v-8M10 21v-5h4v5"/></svg> Find nearby shops</h2>
     <form id="form">
-      <label class="wide">What do you want to buy?
-        <input id="input" required autocomplete="off" placeholder="Paste an Amazon or Flipkart link, or type a name">
+      <label class="wide">Product
+        <span class="control"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM15 15l6 6"/></svg><input id="input" required autocomplete="off" placeholder="Product name or Amazon / Flipkart link"></span>
       </label>
       <div class="area">
-        <label for="area">Your area</label>
-        <input id="area" autocomplete="off" placeholder="Area or pincode" role="combobox" aria-expanded="false" aria-controls="places" aria-autocomplete="list">
+        <label for="area">Area or pincode</label>
+        <span class="control"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0ZM15 10a3 3 0 1 0-6 0 3 3 0 1 0 6 0"/></svg><input id="area" autocomplete="off" placeholder="Enter your area" role="combobox" aria-expanded="false" aria-controls="places" aria-autocomplete="list"></span>
         <ul id="places" role="listbox" aria-label="Matching areas" hidden></ul>
       </div>
-      <label>Within
-        <select id="radius"><option value="2">2 km</option><option value="5" selected>5 km</option><option value="10">10 km</option></select>
+      <label>Search radius
+        <span class="control"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 12l6-6M12 3v2M3 12h2M12 19v2M19 12h2"/></svg><select id="radius"><option value="2">2 km</option><option value="5" selected>5 km</option><option value="10">10 km</option></select></span>
       </label>
-      <label>Speak in
-        <select id="lang"><option value="">Local language</option></select>
+      <label>Call language
+        <span class="control"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h12M9 2v3M5 8q3 7 8 8M13 5Q11 13 3 17M13 22l4-11 5 11M15 18h5"/></svg><select id="lang"><option value="">Local language</option></select></span>
       </label>
-      <div class="brief">
-        <div>
-          <div class="dictate">
-            <label for="notes">What should we ask for?</label>
-            <button type="button" id="dictate" aria-pressed="false"><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="1" width="6" height="10" rx="3"/><path d="M2 8a6 6 0 0 0 12 0M8 14v3M5 17h6"/></svg><span id="micLabel">Dictate</span></button>
-          </div>
-          <textarea id="notes" rows="3" maxlength="600" placeholder="Any UK size 8–12 works. Ask about delivery today. Or tell us which models, colours or quantities you need."></textarea>
-          <small id="dictation" role="status"></small>
-        </div>
-        <label>Minimum (₹)<input id="budget-min" type="number" min="1" max="9999999" placeholder="No minimum"></label>
-        <label>Maximum (₹)<input id="budget-max" type="number" min="1" max="9999999" placeholder="No limit"></label>
-        <label>Alert me below (₹)<input id="budget-below" type="number" min="1" max="9999999" placeholder="e.g. 290"></label>
-        <small>Optional · Enter firm limits here. We’ll flag matching in-stock deals below your alert price for review. No automatic purchases.</small>
-      </div>
-      <button class="main" id="find">Find shops</button>
-    </form>
     <p class="where"><button class="link" id="here" type="button">Use my location</button> <button class="link" id="onmap" type="button" aria-expanded="false" aria-controls="mapbox">Pick on the map</button></p>
     <div id="mapbox" hidden>
       <div id="map"></div>
       <p class="small" id="maphint">Click the map or drag the pin to where you are. We look for shops inside the circle.</p>
     </div>
-    <p class="or">Or <button class="link" id="practice" type="button">play the shopkeeper</button> and let it bargain with you, right here in the browser.</p>
+      <div class="brief">
+        <div>
+          <div class="dictate">
+            <label for="notes">Purchase details</label>
+            <button type="button" id="dictate" aria-pressed="false"><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="1" width="6" height="10" rx="3"/><path d="M2 8a6 6 0 0 0 12 0M8 14v3M5 17h6"/></svg><span id="micLabel">Dictate</span></button>
+          </div>
+          <textarea id="notes" rows="2" maxlength="600" placeholder="e.g. Any UK size 8–12 works. Ask about delivery today."></textarea>
+          <small id="dictation" role="status"></small>
+        </div>
+        <label>Minimum (₹)<input id="budget-min" type="number" min="1" max="9999999" placeholder="No minimum"></label>
+        <label>Maximum (₹)<input id="budget-max" type="number" min="1" max="9999999" placeholder="No limit"></label>
+        <label>Alert me below (₹)<input id="budget-below" type="number" min="1" max="9999999" placeholder="e.g. 290"></label>
+        <small>Optional · We’ll flag matching quotes below your alert price. You decide whether to buy.</small>
+      </div>
+      <div class="decide">
+        <button class="main" id="find">Find shops</button>
+        <span>or</span>
+        <button class="try" id="practice" type="button">Play the shopkeeper</button>
+      </div>
+    </form>
+    </div>
     <p id="error" class="error" role="alert" hidden></p>
   </section>
 
@@ -95,6 +112,13 @@
         <div id="mic" class="mic" hidden><span class="pulse"></span><span id="micnote">You're the shopkeeper. Say hello.</span><button class="stop" id="hang">Hang up</button></div>
       </aside>
     </div>
+  </section>
+  <section class="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Before you call</h2>
+    <details><summary>Can I try it without calling a shop?</summary><p>Yes. Enter a product, choose Play the shopkeeper and allow microphone access. Answer as the shopkeeper and try giving different prices for two sizes.</p></details>
+    <details><summary>Who gets called?</summary><p>Check the selected shops and the phone status above the list before confirming. In test mode, calls go to the test phone. Real shop calls require an operator code and are still being tested.</p></details>
+    <details><summary>Will the assistant buy anything?</summary><p>No. Compare the quotes and check the transcript for the exact model, size and terms. You decide whether to buy.</p></details>
+    <details><summary>What happens to the conversation?</summary><p>The app streams audio without saving a recording. Written conversations stay on the server for seven days. The assistant identifies itself as AI when asked.</p></details>
   </section>
 </main>
 <footer>Calls are made by an AI assistant, which says so when asked. It only quotes prices it has really seen or been given.</footer>

@@ -387,3 +387,5 @@ async function talk() {
   };
   $('talk').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
+
+$('explain').onclick = () => $('guide').showModal();

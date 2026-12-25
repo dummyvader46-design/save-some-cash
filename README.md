@@ -6,6 +6,8 @@ Save Some Cash helps shoppers in India compare online prices with quotes from ne
 
 ![Save Some Cash search form with product, location, purchase details and price limits](docs/dashboard.png)
 
+Choose **How it works** for a quick walkthrough. The questions below the form explain practice calls, purchases and transcript storage.
+
 ## How it works
 
 1. Paste a listing or type a product. Check the name and online price if available.
