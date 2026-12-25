@@ -97,7 +97,7 @@ npm run test-call -- "iPhone 16 128 GB" "Koramangala, Bengaluru"
 
 It finds the shops and rings **you** in place of the first one, never the shop. GitHub signs a note saying who pressed the button and the server looks up that person's number, so no codes or keys are shared ([server/github.js](server/github.js)). Numbers live only in the server's `.env`, as `TESTERS=github-name:mobile, github-name:mobile`. One call per run, at any hour. The daily limits are for visitors, so testers have none.
 
-To lift the limits on the website too, a tester needs a code: `github-name:code:mobile`, with a code from `openssl rand -hex 24`. Open the site with `#team` at the end of the address and enter it.
+A code is optional, and test calls from GitHub don't need one. It only lifts the visitor limits for that person on the website and for AI agents: `github-name:code:mobile`, with a code from `openssl rand -hex 24`. On the website, add `#team` to the address and enter it.
 
 ## Being a good caller
 
