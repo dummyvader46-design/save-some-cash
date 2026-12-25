@@ -38,9 +38,35 @@ export function shopPrices(lines) {
   return [...confirmed];
 }
 
+// A model may describe a quote in its note but leave the numeric fields empty.
+// Recover only direct, unambiguous shop statements, never a buyer bid or a listing.
+export function firmQuote(lines) {
+  const valid = new Set(shopPrices(lines));
+  const quotes = [];
+  for (const l of lines) {
+    if (l.who !== 'shop' || l.aside) continue;
+    const t = l.text;
+    const amounts = prices(t);
+    if (amounts.length > 1 || /per size|different sizes|alag alag|delivery charge|shipping fee|advance|deposit|extra|plus gst|plus tax|online|amazon|flipkart|other shop|another shop|दूसरी दुकान|अलग अलग|अलग-अलग/i.test(t)) return null;
+    const n = amounts[0];
+    if (!n || !valid.has(n) || denied(t)) continue;
+    if (/[?？]|does that work|karoge|kar doge|bata rahe ho|aapne bola|you said|can you|will you/i.test(t)) continue;
+    if (!/(?:rupees?|rupay|rupae|rupye|rupai|रुप|₹|price|daam|rate|total|final|mein de|me de|में दे|दाम|कीमत|लगेंगे|lagenge|hoga)/iu.test(t)) continue;
+    quotes.push(n);
+  }
+  if (!quotes.length || valid.size !== new Set(quotes).size) return null;
+  return { first: quotes[0], last: quotes.at(-1) };
+}
+
 export function quoteContext(lines, facts) {
   const shop = lines.filter(l => l.who === 'shop' && !l.aside);
   const last = shop.at(-1)?.text || '';
+  if (/\b(?:kaat do|kaat dijiye|phone rakho|hang up|cut the call|end the call|disconnect the call)\b|काट दो|काट दीजिए|फ़ोन रख/iu.test(last)) {
+    return { stop: true, closeHindi: 'ठीक है जी, धन्यवाद। नमस्ते।', instruction: 'They asked to hang up. Thank them and end now with [END]. No further questions.' };
+  }
+  if (/\b(?:repeat kyon|repeat kyun|why.*repeat|galat product|wrong product|kyon baat|kyun baat|what do you mean|what does.*mean)\b|गलत प्रोडक्ट|क्यों पूछ/iu.test(last)) {
+    return { stop: true, instruction: 'Apologise once and describe only the current buyer item in plain language. No new store greeting, repeated listing title, invented item or amount. If already clarified once, thank them and end.' };
+  }
   if (/^(?:nahi+|nahin|नहीं|नही|no)[, ]*(?:nahi+|नहीं|no)?[.!। ]*$/iu.test(last) && prices(lines.filter(l => l.who === 'us').at(-1)?.text || '').length) {
     return { stop: true, instruction: 'The shop rejected the proposal. Never treat that as acceptance. Ask once what they can do, without repeating the bid.' };
   }
@@ -60,6 +86,22 @@ export function quoteContext(lines, facts) {
   const amounts = shopPrices(lines);
   if (/five minutes|(?:paanch|panch|5|पाँच|पांच)\s*(?:minut|मिनट)/iu.test(last)) {
     return { stop: true, closeHindi: 'जी, कोई बात नहीं। आपका समय देने के लिए शुक्रिया, नमस्ते।', instruction: 'They need several minutes. Thank them and end with [END]. Do not ask them to wait or promise a callback.' };
+  }
+  // A rejected delivery request settles the logistics question. No location or purchase commitment.
+  const pickupOnly = /(?:delivery|deliver|डिलीवरी|डिलिवरी|bhej).{0,20}(?:nahi|nahin|नहीं|नही|unavailable|not possible|can't)|(?:no|cannot|can't|not available for) (?:deliver|delivery)|(?:pick ?up only|sirf pickup)/iu.test(shop.map(l => l.text).join(' '));
+  if (pickupOnly && amounts.length && /(?:pickup|pick up|le sakte|aa kar|aakar|aa ke|le jaana|le jana|आकर|आ के|ले सकते|ले जाइए)/iu.test(last) && !deniedNow) {
+    const close = facts.preferences?.notes && /(?:friend|दोस्त|dost)/iu.test(facts.preferences.notes);
+    return { stop: true, closeHindi: close ? 'ठीक है जी, मैं या मेरा दोस्त आकर ले सकते हैं। धन्यवाद, नमस्ते।' : 'ठीक है जी, दुकान से लेने का विकल्प समझ गया। धन्यवाद, नमस्ते।', instruction: 'Delivery is unavailable. Acknowledge pickup as an option and thank them. No more questions, no WhatsApp, no promise. End with [END].' };
+  }
+  const quoted = amounts.at(-1);
+  const belowGoal = quoted && quoted < facts.preferences?.below && !(quoted > facts.preferences?.max);
+  const confirmed = /(?:last (?:price|rate)|final (?:price|rate)|aakhri|aakhiri|akhri|aakhree|fixed hai|isse kam nahi|आखिरी|आख़िरी|फाइनल)/iu.test(last);
+  const oneItem = !shop.some(l => prices(l.text).length > 1) && !deniedNow;
+  if (oneItem && quoted && (confirmed || belowGoal) && /deliver|डिलीव|डिलिव/i.test(facts.preferences?.notes || '') &&
+      !shop.some(l => /deliver|डिलीव|डिलिव|pickup|bhej/i.test(l.text)) &&
+      !lines.some(l => l.who === 'us' && /deliver|डिलीव|डिलिव|pickup|bhej/i.test(l.text))) {
+    return { stop: true, instruction: 'The price is settled. Ask only about delivery. No new bid or price recap.',
+      askHindi: 'अच्छा जी, आज डिलीवरी हो सकती है क्या?' };
   }
   const multiple = shop.some(l => prices(l.text).length > 1 && !denied(l.text)) ||
     (amounts.length > 1 && shop.some(l => /size|साइज|साइज़|variant|model|मॉडल/i.test(l.text)));

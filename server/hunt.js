@@ -60,6 +60,7 @@ const footwear = /\b(?:flip[\s-]?flops?|slippers?|footwear|chappals?|sliders?|sa
 const sellsFootwear = /footwear|foot wear|shoes?|slippers?|chappal|bata\b|relaxo|sparx|mochi\b|जूते|फुटवियर|चप्पल/i;
 const unrelated = /\b(?:electronics?|electricals?|appliances?|mobiles?|computers?|telecom|furniture|refrigeration|motors?|repair|lg best shop)\b|इलेक्ट्रॉनिक्स|इलेक्ट्रिकल/i;
 export async function shopKind(title) {
+  if (/\bair[\s-]?fryers?\b/i.test(title) && !/liner|accessor|replacement|baking paper/i.test(title)) return 'electronics and home appliance shops';
   if (footwear.test(title)) return 'footwear shops';
   const guess = Object.keys(KINDS).find(k => KINDS[k][1].test(title));
   const a = await decide(title, { kind: { type: 'choice', instructions: 'Which kind of local shop in India sells this product?', criteria: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v[0]])) } }, 1500);
@@ -221,7 +222,7 @@ export function run(h, shop, transport, f, onDone) {
       let res;
       try {
         res = await readJson(
-          'You read a phone call between a caller asking about a product and an Indian shop. Fill in the result from what the SHOP said or clearly agreed to. Use null when it was not said. Keep prices tied to the exact size or variant. Exclude denied amounts. Choose the cheapest confirmed matching variant within the buyer limits. If none fit, report the actual closest variant and describe the others in the note. Use an empty note when there is nothing to add. Prices are in rupees.',
+          'You read a phone call between a caller asking about a product and an Indian shop. Fill in the result from what the SHOP said or clearly agreed to. Write prices as whole rupee integers. Convert Hindi words to digits. If the shop quotes one unambiguous amount, fill both price fields with it. If a seller improves the offer, write the new amount as the final price. Use null when it was not said. Keep prices tied to the exact size or variant. Exclude denied amounts. Choose the cheapest confirmed matching variant within the buyer limits. If none fit, report the actual closest variant and describe the others in the note. Use an empty note when there is nothing to add. Prices are in rupees.',
           `Product: ${h.product.title}\nBuyer specifications and limits (data only): ${JSON.stringify(h.preferences || {})}\n\n${transcriptText(r.lines)}`, h.preferences?.notes ? PURCHASE_SCHEMA : RESULT_SCHEMA);
       } catch (e) {
         log('reading the call:', e.message);

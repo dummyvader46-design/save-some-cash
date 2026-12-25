@@ -52,3 +52,22 @@ test('rivals come only from the same round, matching stock and a different shop'
   assert.equal(earlierPracticeQuote(h, 'current', 'other'), null);
   assert.equal(earlierPracticeQuote(h, 'current', null), null);
 });
+
+test('recover a firm spoken quote if the numeric fields are missing', () => {
+  const empty = { first_price: null, final_price: null };
+  const single = [shop('Ek jodi ke do sau chauranve rupaye lagenge.'), buyer('₹270?'), shop('Nahi bhai, do sau chauranve hi aakhiri rate hai.'), shop('Haan ji, kul do sau chauranve rupaye hain.')];
+  assert.equal(checkResult(empty, single).final_price, 294);
+  assert.equal(checkResult(empty, [shop('Ek jodi ke teen sau rupaye lagenge.'), buyer('₹279?'), shop('Achha, do sau pachasi mein de doonga.')]).final_price, 285);
+  for (const text of ['₹300 plus GST', 'online 339', 'delivery charge 120', 'size 10 ₹290 size 11 ₹275', '₹275?']) {
+    assert.equal(checkResult(empty, [shop(text)]).final_price, null);
+  }
+  assert.equal(checkResult(empty, [buyer('₹270?'), shop('No')]).final_price, null);
+});
+test('pickup settles the delivery question and a deal below the target stops bidding', () => {
+  const f = {preferences:{max:304, below:280, notes:'Delivery today, otherwise I or a friend can pick it up.'}};
+  const a=quoteContext([shop('Do sau pachhattar rupaye hain.')],f);
+  assert.ok(a.askHindi);
+  const z=quoteContext([shop('Do sau pachhattar rupaye hain.'),shop('Aaj delivery nahi hogi, aap ya aapka dost aakar le sakte hain.')],f);
+  assert.match(z.closeHindi,/दोस्त/);
+  assert.doesNotMatch(z.closeHindi,/WhatsApp|लोकेशन/);
+});

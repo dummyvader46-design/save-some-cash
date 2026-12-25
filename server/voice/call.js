@@ -253,9 +253,13 @@ export class Call extends EventEmitter {
     const context = quoteContext(this.lines, this.facts);
     if (context.stop) {
       m.push({ role: 'system', content: context.instruction + ' Speak without any price or amount. This takes precedence over the usual closing checklist.' });
-      return { m, offer: null, noPrice: true, closeHindi: context.closeHindi };
+      return { m, offer: null, noPrice: true, closeHindi: context.closeHindi, askHindi: context.askHindi };
     }
     const { note, offer } = turnNote(this.facts, this.quotes, this.offers, this.lang, this.unsure);
+    const competitor = this.facts.rival?.price;
+    if (this.lang === 'hi-IN' && offer && !this.offers.length && competitor && competitor < this.quotes.at(-1) && offer < competitor && this.facts.rival.practice) {
+      return { m, offer, comparison: competitor };
+    }
     if (m.at(-1).role === 'user') m.at(-1).content += `\n${note}`;
     return { m, offer };
   }
@@ -267,7 +271,10 @@ export class Call extends EventEmitter {
     const ours = this.lines.findLast(l => l.who === 'us')?.text || '';
     const v = await judge(ours, this.heard, undefined, this.checks++ < 4);
     if (this.draft !== d) return;
-    if (v.who) {
+    // A frustrated customer correcting the product is still the same human.
+    const continuing = this.lines.some(l => l.who === 'us' && !l.aside && l.text && l.text !== this.facts.greeting) &&
+      /(?:repeat|galat|wrong product|galti|kis cheez|kyon|kyun|kya bol|बात कर|गलत|बार बार|क्यों|what do you mean)/iu.test(this.heard);
+    if (v.who && !continuing) {
       const l = this.lines.findLast(l => l.who === 'shop');
       Object.assign(l, { who: 'auto', aside: true });
       this.quotes.length = this.sure; // a price read out by a machine is not an offer
@@ -303,7 +310,7 @@ export class Call extends EventEmitter {
     }, Math.max(0, ms));
   }
   async write(d) {
-    const { m, offer, noPrice, closeHindi } = this.messages();
+    const { m, offer, noPrice, closeHindi, comparison, askHindi } = this.messages();
     d.offer = offer;
     let buf = '';
     const add = text => {
@@ -322,6 +329,17 @@ export class Call extends EventEmitter {
       if (closeHindi && this.lang === 'hi-IN') {
         d.end = true;
         add(closeHindi);
+        d.written = true;
+        return this.deliver(d);
+      }
+      if (askHindi && this.lang === 'hi-IN') {
+        add(askHindi);
+        d.written = true;
+        return this.deliver(d);
+      }
+      if (comparison) {
+        add('एक और दुकान पर ' + comparison.toLocaleString('en-IN') + ' रुपये में मिल रहा है।');
+        add(offer.toLocaleString('en-IN') + ' में कर देंगे क्या?');
         d.written = true;
         return this.deliver(d);
       }

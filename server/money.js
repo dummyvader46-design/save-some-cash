@@ -9,6 +9,9 @@ const NUM = new Map([...EN.map((w, i) => [w, i]), ...TENS.map((w, i) => [w, 20 +
 // These STT spellings otherwise leave just the hundreds part of the price.
 for (const word of ['adtaalis', 'adtalis', 'adhtalis', 'adtaalees', 'artaalis', 'artalis', 'atthalis']) NUM.set(word, 48);
 for (const word of ['adtis', 'adtees', 'adhtis', 'atthis', 'artis', 'artees']) NUM.set(word, 38);
+for (const w of ['chauranwe', 'chauranawe', 'chauranave', 'chauranvey', 'chauranway', 'chauraanve', 'chauraanwe']) NUM.set(w, 94);
+for (const w of ['pachasi', 'pachaasi', 'pachhasi', 'panchasi']) NUM.set(w, 85);
+for (const w of ['nabey', 'nabbe', 'nabbeh', 'navve', 'nabbee', 'नव्वे']) NUM.set(w, 90);
 const MULT = new Map([['hundred', 100], ['sau', 100], ['सौ', 100], ['thousand', 1e3], ['hazaar', 1e3], ['hazar', 1e3], ['hajar', 1e3], ['hajaar', 1e3], ['savira', 1e3], ['saavira', 1e3], ['aayiram', 1e3], ['ayiram', 1e3], ['velu', 1e3], ['vela', 1e3], ['laakh', 1e5], ['हजार', 1e3], ['k', 1e3], ['ಸಾವಿರ', 1e3], ['ஆயிரம்', 1e3], ['వేలు', 1e3], ['వేల', 1e3], ['ആയിരം', 1e3], ['হাজার', 1e3], ['હજાર', 1e3], ['ਹਜ਼ਾਰ', 1e3], ['lakh', 1e5], ['लाख', 1e5]].map(([w, n]) => [norm(w), n]));
 const UNIT = /^(gb|tb|mb|mah|inch|inches|litres?|ltr|l|kg|ton|watts?|w|hz|mp|percent|%|months?|years?|saal|din|days?|minutes?|मिनट|साल|दिन|महीने|km|star|baje|बजे|pm|am)$/;
 

@@ -18,6 +18,16 @@ export const allowedLink = u => {
 };
 // how a person would say it on the phone: no brackets, no spec tail
 export function spokenName(title) {
+  const full = decode(title);
+  // Keep a compound category when a listing has a long marketing prefix.
+  const fryer = full.match(/\bair[ -]?fryers?\b/i);
+  if (fryer && !/\b(?:liners?|replacement|basket only|accessor(?:y|ies)|paper sheets?|silicone moulds?)\b/i.test(full)) {
+    const brand = full.split(/\s+/)[0];
+    const capacity = full.match(/\b\d+(?:\.\d+)?\s*(?:l|ltr|litres?|liters?)\b/i)?.[0];
+    const prefix = fryer.index && !/^(?:the|a|new|buy|best|air|men|women|amazon|online|digital|electric|automatic|smart|large|compact)$/i.test(brand) ? brand : '';
+    return [prefix, 'air fryer', capacity].filter(Boolean).join(' ');
+  }
+
   let t = decode(title).split(/\s[|:–]\s|\||: |; /)[0];
   const spec = (t.match(/\b\d+\s?(?:GB|TB|L|Litres?|kg|inch(?:es)?|Ton|W)\b/i) || decode(title).match(/\b\d+\s?(?:GB|TB)\b/i) || [])[0];
   t = t.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+with\s.*$/i, '').split(',')[0].replace(/\s+/g, ' ').trim();
@@ -29,7 +39,9 @@ export function fromSlug(url) {
   const parts = url.pathname.split('/').filter(Boolean);
   const i = parts.findIndex(p => p === 'dp' || p === 'p');
   const slug = i > 0 ? parts[i - 1] : '';
-  return slug && slug !== 'gp' ? decodeURIComponent(slug).replace(/[-+]/g, ' ').trim() : '';
+  if (!slug || /^(?:gp|dp|gp-product|product|store|stores|deals|landing-page|ref|b)$/i.test(slug)) return '';
+  try { return decodeURIComponent(slug).replace(/[-+]/g, ' ').trim(); }
+  catch { return ''; }
 }
 export function readPage(html, host) {
   let title = '', price = null, image = '';
@@ -69,14 +81,47 @@ async function getPage(url) {
   }
   throw new Error('too many redirects');
 }
+export function isGenericTitle(value) {
+  const title = decode(value).replace(/[-_+]+/g,' ').trim();
+  return !title || /\b(?:rvs clp|clp landing|landing page|online shopping site|captcha|robot check|access denied|page not found|sorry something went wrong|sign in to continue|enter the characters|something went wrong)\b/i.test(title) ||
+    /^(?:(?:amazon(?:\.in|\.com)?|flipkart(?:\.com)?|store|online|buy|shop|products?|offers?|deals?|at|india|home|page|search|results?)\s*)+$/i.test(title) ||
+    /^(?:dp|gp|ref|itm[a-z0-9]+|b0[a-z\d]{8}|[0-9]{5,})$/i.test(title);
+}
+
+const needProduct = () => new Error('This link doesn’t identify a product. Paste the specific item page or type the product name, brand and model.');
+export function resolveListing(url, page = {}) {
+  const source = /flip|fkrt/.test(url.hostname) ? 'Flipkart' : 'Amazon';
+  const amazon = source === 'Amazon';
+  const path = url.pathname;
+  const detail = amazon ? /\/(?:dp|gp\/product|gp\/aw\/d|exec\/obidos\/ASIN)\/[a-z0-9]+(?:\/|$)/i.test(path) : /\/p\/[^/]+/i.test(path);
+  const query = amazon ? url.searchParams.get('k') : url.searchParams.get('q');
+  if (/^\/(?:s|search)\/?$/i.test(path) && query?.trim()) {
+    const title = decode(query).slice(0, 200);
+    if (isGenericTitle(title)) throw needProduct();
+    const clean = new URL(path, url.origin);
+    clean.searchParams.set(amazon ? 'k' : 'q', title);
+    return { title, name: spokenName(title), onlinePrice: null, image: '', link: clean.href, source };
+  }
+  if (!detail) throw needProduct();
+  const fromPage = !isGenericTitle(page.title);
+  const title = fromPage ? page.title : fromSlug(url);
+  if (isGenericTitle(title)) throw needProduct();
+  const name = spokenName(title);
+  if (isGenericTitle(name)) throw needProduct();
+  return { title, name, onlinePrice: fromPage ? page.price || null : null, image: fromPage ? page.image || '' : '', link: url.origin + path, source };
+}
+
 export async function lookUpProduct(input) {
   const text = decode(input).slice(0, 2000);
   if (!text) throw new Error('Paste a link or type a product name');
   const link = (text.match(/https?:\/\/\S+/) || [])[0];
+  if (!link && isGenericTitle(text)) throw needProduct();
   if (!link) return { title: text.slice(0, 200), name: spokenName(text), onlinePrice: null, image: '', link: '', source: 'typed' };
   let url = allowedLink(link);
   if (!url) throw new Error('Only Amazon and Flipkart links work here. You can also type the product name.');
-  const source = /flip|fkrt/.test(url.hostname) ? 'Flipkart' : 'Amazon';
+  if (/^\/(?:s|search)\/?$/i.test(url.pathname)) return resolveListing(url);
+  if (/^\/(?:stores?|b|deals|gp\/browse)(?:\/|$)/i.test(url.pathname) || /(?:rvs[-_]clp|clp[-_]landing|landing[-_]page)/i.test(url.pathname) && !/\/(?:dp|p)\//.test(url.pathname)) throw needProduct();
+  const original = url;
   let page = {};
   try {
     const got = await getPage(url);
@@ -85,7 +130,7 @@ export async function lookUpProduct(input) {
   } catch (e) {
     if (e.url) url = e.url;
   }
-  const title = page.title || fromSlug(url);
-  if (!title) throw new Error(`${source} didn't show this page to us. Type the product name instead.`);
-  return { title, name: spokenName(title), onlinePrice: page.price || null, image: page.image || '', link: url.origin + url.pathname, source };
+  // A consent or error redirect may lose an otherwise useful item slug.
+  if (!/\/(?:dp|p|gp\/product|gp\/aw\/d)\//i.test(url.pathname) && /\/(?:dp|p)\//i.test(original.pathname)) return resolveListing(original);
+  return resolveListing(url, page);
 }

@@ -191,14 +191,62 @@ $('onmap').onclick = () => {
 };
 $('radius').onchange = () => map && spot && drawSpot(true);
 
+let loadedInput = '', revision = 0, purchaseFor = '';
+function invalidateProduct() {
+  const current = $('input').value.trim();
+  if (current === purchaseFor && purchaseFor) return;
+  fail();
+  ++revision;
+  if (purchaseFor || hunt || product) {
+    for (const field of ['notes', 'budget-max', 'budget-below']) $(field).value = '';
+    $('dictation').textContent = 'Product changed. Add requirements and prices for the new item.';
+    $('testshop').close();
+    resetPractice();
+    events?.close();
+    events = null;
+    hunt = product = null;
+    picked.clear();
+    $('result').hidden = true;
+    $('name').value = '';
+    $('photo').hidden = true;
+    $('photo').removeAttribute('src');
+    $('online').textContent = '';
+    shopPins?.clearLayers();
+    plotted = '';
+  }
+  purchaseFor = '';
+  loadedInput = '';
+}
+$('input').addEventListener('input', invalidateProduct);
+
 async function readProduct() {
   const v = $('input').value.trim();
   if (!v) { $('input').focus(); throw new Error('Tell us what you want to buy first.'); }
-  product = await api('/api/product', { input: v });
+  if (purchaseFor && purchaseFor !== v) invalidateProduct();
+  const stamp = ++revision;
+  let item;
+  try {
+    item = await api('/api/product', { input: v });
+  } catch (e) {
+    if (stamp !== revision) throw new Error('Product changed. Try again with your new item.');
+    $('input').focus();
+    $('input').select();
+    throw e;
+  }
+  if (stamp !== revision || $('input').value.trim() !== v) throw new Error('Product changed. Please try again with the current item.');
+  purchaseFor = loadedInput = v;
+  product = item;
   $('name').value = product.name;
+  $('name').title = product.title;
   $('photo').hidden = !product.image;
   if (product.image) $('photo').src = product.image;
   $('online').textContent = product.onlinePrice ? `${product.source} price: ${inr(product.onlinePrice)}` : 'No online price yet, so it will bargain without one.';
+}
+async function startCurrent(path, body) {
+  const stamp = revision;
+  const h = await api(path, body);
+  if (stamp !== revision || loadedInput !== $('input').value.trim()) throw new Error('Product changed. Please try the new item again.');
+  follow(h);
 }
 function follow(h) {
   resetPractice();
@@ -208,25 +256,26 @@ function follow(h) {
   show(h);
   $('result').hidden = false;
   events = new EventSource(`/api/hunts/${h.id}/events`);
-  events.onmessage = e => show(JSON.parse(e.data));
+  events.onmessage = e => {
+    if (e.target === events) show(JSON.parse(e.data));
+  };
 }
 $('form').onsubmit = e => {
   e.preventDefault();
   busy($('find'), 'Finding nearby shops…', async () => {
     if (!$('area').value.trim()) { $('area').focus(); throw new Error('Tell us your area, like "Koramangala, Bengaluru".'); }
     await readProduct();
-    follow(await api('/api/hunts', { preferences: purchase(), product, area: $('area').value, at: spot, radiusKm: $('radius').value, lang: $('lang').value }));
+    await startCurrent('/api/hunts', { preferences: purchase(), product, area: $('area').value, at: spot, radiusKm: $('radius').value, lang: $('lang').value });
     await openMap().catch(() => {}); // the list works without it
     if (hunt?.state === 'searching') $('message').scrollIntoView({ behavior: 'smooth', block: 'center' });
     else $('mapbox').scrollIntoView({ behavior: 'smooth' });
   });
 };
 $('practice').onclick = () => busy($('practice'), 'getting ready…', async () => {
-  await readProduct();
   if (session?.active) return $('talk').scrollIntoView({ block: 'center' });
-  follow(await api('/api/practice', { preferences: purchase(), product, lang: $('lang').value || spot?.langs?.[0] || 'hi-IN' }));
-  if (!status.voice) return testShops([], product);
-  await talk();
+  await readProduct();
+  await startCurrent('/api/practice', { preferences: purchase(), product, lang: $('lang').value || spot?.langs?.[0] || 'hi-IN' });
+  return testShops([], product);
 });
 const PER_PAGE = 8, BUSY = ['queued', 'ringing', 'talking', 'reading'];
 const LABEL = { ready: '', queued: 'Next in line', 'no phone': 'No phone number listed', ringing: 'Ringing', talking: 'On the call', reading: 'Noting the price', done: 'Call finished', 'no answer': 'No answer' };
@@ -397,7 +446,8 @@ async function ringShops(shopIds) {
   if (!canDial()) return testShops(shopIds);
   if (!$('code').value) { $('code').focus(); return fail(new Error('Enter the operator code first. Calls ring real shops.')); }
   try {
-    await api(`/api/hunts/${hunt.id}/call`, { preferences: purchase(), shopIds, code: $('code').value, name: $('name').value });
+    if ($('name').value.trim() !== hunt.product.name) throw new Error('The product name changed. Update the product field and find shops again before calling.');
+    await api(`/api/hunts/${hunt.id}/call`, { preferences: purchase(), shopIds, code: $('code').value, name: hunt.product.name });
     return true;
   } catch (e) { fail(e); $('error').scrollIntoView({ block: 'center' }); }
 }
@@ -499,10 +549,11 @@ function canDial() {
 
 function testShops(ids, item = hunt?.product) {
   if (session?.active) return $('talk').scrollIntoView({ block: 'center' });
+  if (ids.length && $('name').value.trim() && $('name').value.trim() !== item.name) return fail(new Error('Update the product field and find shops again to practise with a new item.'));
   const shops = ids.length ? ids.map(id => hunt.shops.find(s => s.id === id)) : [{ id: '', name: 'Sharma Stores' }];
   if (!shops.length || shops.some(s => !s)) return fail(new Error('Select a shop first.'));
   const dialog = $('testshop');
-  $('testinfo').textContent = (status.voice ? 'Speak into your microphone.' : 'Voice is offline. Type the shopkeeper’s price.') +
+  $('testinfo').textContent = item.name + ' · ' + (status.voice ? 'Speak into your microphone.' : 'Voice is offline. Type the shopkeeper’s price.') +
     ' You’ll play ' + (shops.length === 1 ? 'one shopkeeper.' : shops.length + ' shopkeepers, one at a time. Hang up to move to the next shop.');
   $('beginRound').onclick = () => {
     let limits;
@@ -550,7 +601,7 @@ function renderPractice() {
   }));
   $('dealbest').textContent = r.best ? 'Best confirmed · ' + inr(r.best.price) + ' · ' + r.best.name : 'No confirmed offer yet';
   const box = $('lines');
-  const lines = r.voice ? hunt.shops.find(s => s.id === 'you-' + shop.id)?.lines || [] : r.lines;
+  const lines = r.voice ? hunt.shops.find(s => s.id === (shop.id ? 'you-' + shop.id : 'you'))?.lines || [] : r.lines;
   box.replaceChildren(...lines.map(l => el('div', 'l ' + l.who, l.text)));
   if (r.active && !lines.length) box.append(el('p', 'empty', 'Waiting for the shopkeeper…'));
   box.scrollTop = box.scrollHeight;
@@ -571,7 +622,7 @@ function startShop(r) {
   const shop = r.shops[r.index];
   r.result = null;
   if (r.voice) {
-    const previous = hunt.shops.find(s => s.id === 'you-' + shop.id);
+    const previous = hunt.shops.find(s => s.id === (shop.id ? 'you-' + shop.id : 'you'));
     if (previous) previous.lines = [];
   }
   r.connected = false;
@@ -671,7 +722,7 @@ function completeShop(r, result) {
   if (session !== r || !r.active) return;
   clearTimeout(r.timer);
   const shop = r.shops[r.index];
-  const lines = r.voice ? hunt.shops.find(s => s.id === 'you-' + shop.id)?.lines || [] : r.lines;
+  const lines = r.voice ? hunt.shops.find(s => s.id === (shop.id ? 'you-' + shop.id : 'you'))?.lines || [] : r.lines;
   const price = result.final_price;
   const matched = price > 0 && result.in_stock === 'yes' && (!r.limits.notes || result.matches === true);
   r.history.push({ name: shop.name, lines, price: matched ? price : null });
@@ -696,13 +747,27 @@ function completeShop(r, result) {
   }, 700);
 }
 
-// Local shopping example. Leave the language picker on its automatic setting.
-if (['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) {
+// Opening a saved example fills the form only. The buyer starts the search.
+function fillSparx() {
+  clearTimeout(typing);
+  asked++;
+  spot = null;
+  closeList();
+  fail();
   $('input').value = 'https://www.amazon.in/SPARX-mens-SF0014G-Navygrey-Flip-flop/dp/B00IZ932WG';
+  invalidateProduct();
+  purchaseFor = $('input').value;
   $('area').value = '110023';
   $('radius').value = '10';
   $('lang').value = '';
+  drawLangs();
+  $('dictation').textContent = '';
   $('notes').value = 'Blue men’s flip-flops only. Any UK size from 8 to 12 works. Ask if they can deliver today. If delivery is unavailable, tell them that I or a friend will pick up the pair.';
   $('budget-max').value = '304';
   $('budget-below').value = '280';
 }
+
+if (location.hash === '#sparx' || ['127.0.0.1','localhost','[::1]'].includes(location.hostname)) fillSparx();
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#sparx' && !session?.active) fillSparx();
+});

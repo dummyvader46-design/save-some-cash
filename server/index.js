@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { config, ROOT, log, friendly, voiceReady, phoneReady } from './config.js';
-import { lookUpProduct } from './product.js';
+import { lookUpProduct, isGenericTitle } from './product.js';
 import { suggest, placeAt, inIndia } from './places.js';
 import { LANGS, languagesFor } from './languages.js';
 import { preferences } from './preferences.js';
@@ -134,6 +134,7 @@ function cleanProduct(p = {}) {
   const clean = (s, n) => String(s || '').replace(/[\p{C}\s<>{}[\]]+/gu, ' ').trim().slice(0, n); // it goes into the agent's instructions: one plain line
   const title = clean(p.title, 300), name = clean(p.name, 80);
   if (!title || !name) throw new Error('Tell us what you want to buy');
+  if (isGenericTitle(name) || isGenericTitle(title) || /https?:\/\//i.test(name)) throw new Error('Enter a specific product name or item link before testing.');
   const n = Math.round(+p.onlinePrice);
   return { title, name, onlinePrice: n > 0 && n < 1e7 ? n : null, image: /^https:/.test(p.image) ? String(p.image).slice(0, 500) : '', source: ['Amazon', 'Flipkart'].includes(p.source) ? p.source : 'typed' };
 }
