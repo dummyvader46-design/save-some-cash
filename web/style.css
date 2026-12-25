@@ -93,3 +93,6 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 #selection{position:sticky;top:0;z-index:2;background:var(--wash);display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px;border-radius:var(--r);font-size:15px}
 #count{flex:1;font-weight:600;white-space:nowrap}
 #callpicked{padding:0 13px;font-size:16px}
+.teamform{grid-template-columns:1fr auto;margin:18px 0}
+.past{border-bottom:1px solid var(--line);padding:12px 4px}.past summary{cursor:pointer}.past .sub{display:block;color:var(--soft);font-size:15px}
+.past audio{width:100%;margin:12px 0}.past .lines{height:auto;max-height:none}

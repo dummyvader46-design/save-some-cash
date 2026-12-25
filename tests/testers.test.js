@@ -208,3 +208,56 @@ test('a collaborator starts a call from GitHub with no code of their own, and on
   assert.equal((await testCall('undefined', 'g')).status, 401);
   assert.equal(V.dialled.length, n);
 });
+test('our own tests are listed and recorded, for the team only; visitors and shops are never recorded', async () => {
+  const list = (key, args = {}) => v1('list_calls', args, key);
+  for (const key of [undefined, 'nope', 'undefined']) assert.equal((await list(key)).status, 401);
+  const talkTo = async key => {
+    const h = await (await post('/api/practice', { product: { title: 'Kettle', name: 'Kettle' } }, key)).json(), ears = S.stt.length;
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/practice?hunt=${h.id}`, { origin: base });
+    await until(() => S.stt[ears]);
+    if (ws.readyState !== 1) await new Promise(r => ws.on('open', r));
+    for (let i = 0; i < 20; i++) ws.send(Buffer.alloc(160, 0x10));
+    await S.say('हेलो', { ws: S.stt[ears] });
+    await wait(700);
+    ws.close();
+    await until(async () => ['done', 'no answer'].includes((await (await v1('get_conversation', { search_id: h.id, shop_id: 'you' })).json()).status));
+    await wait(650); // saved
+    return h.id;
+  };
+  config.talksEach = 100;
+  const { practiceHunt } = await import('../server/hunt.js');
+  const mine = await talkTo(ASHA), theirs = practiceHunt({ title: 'Kettle', name: 'Kettle' }, 'hi-IN');
+  const visitor = await (async () => { // over the visitor's own hourly limit by now, so start from a search made for them
+    const ears = S.stt.length, ws = new WebSocket(`ws://127.0.0.1:${port}/practice?hunt=${theirs.id}`, { origin: base });
+    await until(() => S.stt[ears]);
+    await S.say('हेलो', { ws: S.stt[ears] });
+    await wait(700);
+    ws.close();
+    await wait(900);
+    return theirs.id;
+  })();
+  const { calls } = await (await list(ASHA)).json(), of = id => calls.find(c => c.search_id === id);
+  assert.deepEqual([of(mine).kind, of(mine).started_by, of(mine).shop_spoke], ['browser test', 'Asha', true]);
+  assert.match(of(mine).when, /^\d{4}-\d\d-\d\d \d\d:\d\d IST$/);
+  assert.equal(of(visitor).kind, 'browser');
+  assert.equal(of(visitor).recording, undefined);
+  assert.ok(calls.some(c => c.kind === 'phone test' && c.recording));
+  assert.ok(calls.filter(c => c.kind === 'shop').every(c => !c.recording));
+  assert.ok((await (await list(ASHA, { tests_only: true })).json()).calls.every(c => /test/.test(c.kind)));
+  assert.equal((await (await list(ASHA, { limit: 1 })).json()).calls.length, 1);
+  assert.doesNotMatch(JSON.stringify(calls), /\+?91?90000000\d\d|a1a1|b2b2/);
+  // the link plays the sound; without its key, or for another file, there is nothing
+  const url = base + new URL(of(mine).recording).pathname + new URL(of(mine).recording).search;
+  const r = await fetch(url), wav = Buffer.from(await r.arrayBuffer());
+  assert.equal(r.headers.get('content-type'), 'audio/wav');
+  assert.equal(wav.toString('latin1', 0, 4), 'RIFF');
+  assert.equal(wav.readUInt32LE(40), wav.length - 44);
+  const loud = ear => { let n = 0; for (let i = 44 + ear * 2; i < wav.length; i += 4) n += wav.readInt16LE(i) !== 0; return n; };
+  assert.ok(loud(0) >= 20 * 160, 'the shopkeeper is on it');
+  assert.equal((await fetch(url, { headers: { range: 'bytes=0-99' } })).status, 206);
+  for (const bad of [url.split('?')[0], url.slice(0, -2) + 'xx', url.replace(/until=\d+/, 'until=9999999999999'), url.replace(mine, visitor), base + '/recordings/..%2Fcalls.json?until=9999999999999&key=x']) assert.equal((await fetch(bad)).status, 404);
+  // a visitor reading their own conversation is not told of recordings, and sees no more than before
+  const seen = await (await v1('get_conversation', { search_id: mine, shop_id: 'you' })).json();
+  assert.deepEqual([seen.recording, seen.reply_ms], [undefined, undefined]);
+  assert.doesNotMatch(await (await fetch(`${base}/api/hunts/${mine}/events`).then(async r => { const x = r.body.getReader(), t = new TextDecoder().decode((await x.read()).value); await x.cancel(); return new Response(t); })).text(), /Asha|"team"/);
+});

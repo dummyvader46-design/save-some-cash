@@ -91,7 +91,7 @@ test('other AI agents: old and new MCP clients, plain JSON, and no ringing witho
   const old = (method, params, h) => post('/mcp', { jsonrpc: '2.0', id: 1, method, params }, h).then(r => r.json());
   assert.equal((await old('initialize', { protocolVersion: '2025-06-18' })).result.protocolVersion, '2025-06-18');
   assert.equal((await post('/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
-  assert.equal((await old('tools/list')).result.tools.length, 4);
+  assert.equal((await old('tools/list')).result.tools.length, 5);
   const r = (await old('tools/call', { name: 'get_search', arguments: { search_id: id } })).result;
   assert.equal(r.structuredContent.best.price, 66000);
   const v = '2026-07-28', _meta = { 'io.modelcontextprotocol/protocolVersion': v, 'io.modelcontextprotocol/clientCapabilities': {} };
@@ -109,7 +109,7 @@ test('other AI agents: old and new MCP clients, plain JSON, and no ringing witho
   assert.equal(C.dialled.length, n);
   assert.equal((await (await post('/api/v1/call_shops', ring, { authorization: 'Bearer open' })).json()).state, 'calling');
   await until(() => C.dialled.length === n + 1);
-  assert.equal(Object.keys((await (await fetch(base + '/openapi.json')).json()).paths).length, 4);
+  assert.equal(Object.keys((await (await fetch(base + '/openapi.json')).json()).paths).length, 5);
 });
 
 test('practice accepts a purchase brief and rejects conflicting limits', async () => {

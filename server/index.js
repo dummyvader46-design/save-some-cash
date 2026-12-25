@@ -12,6 +12,7 @@ import { createHunt, getHunt, busyHunts, view, callShops, practise, practiceHunt
 import { wake } from './voice/tts.js';
 import { agentTools, mcp, openapi } from './agents.js';
 import { whoRan } from './github.js';
+import { serveTape } from './recording.js';
 import { attach, goodKey, vobizSays, vobizSound } from './phone.js';
 
 const WEB = path.join(ROOT, 'web');
@@ -24,7 +25,8 @@ const HEADERS = {
 const ip = req => String(req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
 const hits = new Map();
 // a tester's or the operator's code, sent along: the limits are for visitors, not for us
-const ours = req => !!caller(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+const bearer = req => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+const ours = req => !!caller(bearer(req));
 const ourHunts = new WeakSet(); // a browser can't send the code with a socket, so the search remembers
 function limit(req, what, max, ms = 36e5) {
   if (ours(req)) return;
@@ -123,7 +125,10 @@ const routes = {
 };
 // a refusal comes at once and is shown; the calls themselves take minutes
 const started = calls => (calls.catch(e => log('calls:', e.message)), Promise.race([calls, new Promise(r => setTimeout(r, 100))]));
-const mark = (req, h) => (ours(req) && ourHunts.add(h), view(h));
+const mark = (req, h) => {
+  if (ours(req)) ourHunts.add(h), (h.team = caller(bearer(req)).tester?.name || 'operator'); // a test of our own: it is recorded
+  return view(h);
+};
 const withLangs = p => ({ ...p, langs: languagesFor(p.state) });
 function cleanProduct(p = {}) {
   const clean = (s, n) => String(s || '').replace(/[\p{C}\s<>{}[\]]+/gu, ' ').trim().slice(0, n); // it goes into the agent's instructions: one plain line
@@ -146,6 +151,7 @@ const server = http.createServer(async (req, res) => {
       if (!goodKey(url.searchParams.get('key'))) return send(403, 'Forbidden', 'text/plain');
       return send(200, vobizSays(vb[1], url.searchParams.get('call') || '', await text(req), { expected, incoming, missed }), 'text/xml; charset=utf-8');
     }
+    if (url.pathname.startsWith('/recordings/')) return serveTape(req, res, url, HEADERS);
     // for other people's AI agents
     if (url.pathname === '/mcp') {
       const from = req.headers.origin;

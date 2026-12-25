@@ -3,8 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+// tests never read .env: it holds the real phone line, and a test must not be able to ring anyone
+const TESTING = !!process.env.NODE_TEST_CONTEXT || /[\\/]tests[\\/]/.test(process.argv[1] || '');
 try {
-  process.loadEnvFile(path.join(ROOT, '.env'));
+  if (!TESTING) process.loadEnvFile(path.join(ROOT, '.env'));
 } catch {} // no .env: run with what the environment has
 
 const E = process.env;
