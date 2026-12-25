@@ -24,6 +24,12 @@ export async function fakeSarvam() {
       for (const w of text.split(/(?<= )/)) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`);
       return res.end('data: [DONE]\n\n');
     }
+    if (req.url === '/text-to-speech/stream') {
+      (f.streamed ||= []).push(b);
+      if (f.streamFails) return res.writeHead(400).end(`{"error":"no ${b.model}"}`);
+      res.writeHead(200, { 'content-type': 'audio/mulaw' });
+      return res.end(Buffer.alloc(1600, 0xff));
+    }
     res.writeHead(404).end();
   });
   const wss = new WebSocketServer({ server });
