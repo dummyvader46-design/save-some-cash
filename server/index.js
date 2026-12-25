@@ -1,0 +1,156 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { WebSocketServer } from 'ws';
+import { config, ROOT, log, voiceReady, phoneReady } from './config.js';
+import { lookUpProduct } from './product.js';
+import { LANGS } from './languages.js';
+import { translate } from './sarvam.js';
+import { createHunt, getHunt, view, callShops, practise, practiceHunt, pickedUp, notPicked } from './hunt.js';
+import { attach, answerXml, goodKey } from './phone.js';
+
+const WEB = path.join(ROOT, 'web');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const HEADERS = {
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'permissions-policy': 'microphone=(self)',
+  'content-security-policy': "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' ws: wss:; worker-src 'self' blob:; frame-ancestors 'none'",
+};
+// behind our own reverse proxy the visitor is the last address it added; a visitor can't fake that one
+const ip = req => String(req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
+const hits = new Map();
+function limit(req, what, max, ms = 36e5) {
+  const k = `${what}|${ip(req)}`, now = Date.now();
+  const a = (hits.get(k) || []).filter(t => now - t < ms);
+  if (a.length >= max) throw Object.assign(new Error('That is a lot of tries. Give it a while and try again.'), { status: 429 });
+  hits.set(k, [...a, now]);
+}
+setInterval(() => hits.forEach((a, k) => a.at(-1) < Date.now() - 36e5 && hits.delete(k)), 6e5).unref();
+const body = async req => {
+  let s = '';
+  for await (const c of req) if ((s += c).length > 2e4) throw Object.assign(new Error('Too long'), { status: 413 });
+  return s ? JSON.parse(s) : {};
+};
+const huntOr404 = i => getHunt(i) || (() => { throw Object.assign(new Error('That search is gone. Start a new one.'), { status: 404 }); })();
+const isOperator = code => {
+  const h = x => crypto.createHash('sha256').update(String(x || '')).digest();
+  return !!config.operatorCode && crypto.timingSafeEqual(h(code), h(config.operatorCode));
+};
+
+const routes = {
+  'GET /api/status': () => ({ voice: voiceReady(), phone: phoneReady(), test: !!config.testPhone, languages: Object.entries(LANGS).map(([code, l]) => ({ code, name: l.name })) }),
+  'POST /api/product': async req => (limit(req, 'product', 40), lookUpProduct((await body(req)).input)),
+  'POST /api/hunts': async req => {
+    limit(req, 'hunt', 12);
+    const b = await body(req);
+    const product = cleanProduct(b.product);
+    if (!String(b.area || '').trim()) throw new Error('Tell us your area');
+    return view(await createHunt({ product, area: String(b.area).slice(0, 120), radiusKm: b.radiusKm, lang: b.lang }));
+  },
+  'POST /api/practice': async req => {
+    limit(req, 'practice', 12);
+    const b = await body(req);
+    return view(practiceHunt(cleanProduct(b.product), b.lang));
+  },
+  'POST /api/hunts/:id/call': async (req, i) => {
+    limit(req, 'call', 10);
+    const b = await body(req), h = huntOr404(i);
+    if (!isOperator(b.code)) throw Object.assign(new Error('Real calls need the operator code. You can still play the shopkeeper yourself.'), { status: 403 });
+    const name = String(b.name || '').trim().slice(0, 80);
+    if (name) h.product.name = name; // they may have corrected what we ask for
+    callShops(h, [].concat(b.shopIds || [])).catch(e => log('calls:', e.message));
+    return { ok: true };
+  },
+  'POST /api/hunts/:id/translate': async (req, i) => {
+    limit(req, 'translate', 30);
+    const b = await body(req);
+    const shop = huntOr404(i).shops.find(s => s.id === b.shopId);
+    if (!shop) throw new Error('No such call');
+    const to = LANGS[b.to] ? b.to : 'en-IN';
+    shop.translated ||= {};
+    const key = `${to}:${shop.lines.length}`;
+    return (shop.translated[key] ||= await Promise.all(shop.lines.slice(0, 80).map(l => translate(l.text, to))));
+  },
+};
+function cleanProduct(p = {}) {
+  const title = String(p.title || '').trim().slice(0, 300), name = String(p.name || '').trim().slice(0, 80);
+  if (!title || !name) throw new Error('Tell us what you want to buy');
+  const n = Math.round(+p.onlinePrice);
+  return { title, name, onlinePrice: n > 0 && n < 1e7 ? n : null, image: /^https:/.test(p.image) ? String(p.image).slice(0, 500) : '', source: ['Amazon', 'Flipkart'].includes(p.source) ? p.source : 'typed' };
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const send = (code, data, type = 'application/json') => (res.writeHead(code, { ...HEADERS, 'content-type': type, 'cache-control': 'no-cache' }), res.end(data));
+  try {
+    if (url.pathname === '/health') return send(200, JSON.stringify({ ok: true, calls: live }));
+    if (url.pathname.startsWith('/phone/')) {
+      if (!goodKey(url.searchParams.get('key'))) return send(403, '{}');
+      req.resume();
+      const call = String(url.searchParams.get('call')).replace(/[^\w-]/g, '');
+      if (url.pathname === '/phone/answer') return send(200, answerXml(call), 'application/xml');
+      if (url.pathname === '/phone/hangup') return notPicked(call), send(200, '{}');
+    }
+    const ev = url.pathname.match(/^\/api\/hunts\/([\w-]+)\/events$/);
+    if (ev && req.method === 'GET') {
+      const h = huntOr404(ev[1]);
+      res.writeHead(200, { ...HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
+      let t = null;
+      const push = () => (t ||= setTimeout(() => ((t = null), res.write(`data: ${JSON.stringify(view(h))}\n\n`)), 80));
+      push();
+      h.setMaxListeners(200);
+      h.on('change', push);
+      const beat = setInterval(() => res.write(': \n\n'), 20000);
+      return req.on('close', () => (h.off('change', push), clearInterval(beat), clearTimeout(t)));
+    }
+    if (url.pathname.startsWith('/api/')) {
+      const m = url.pathname.match(/^\/api\/hunts\/([\w-]+)(\/\w+)$/);
+      const fn = routes[`${req.method} ${m ? `/api/hunts/:id${m[2]}` : url.pathname}`];
+      if (!fn) return send(404, '{"error":"Not found"}');
+      return send(200, JSON.stringify(await fn(req, m?.[1])));
+    }
+    const file = path.join(WEB, path.normalize(url.pathname === '/' ? '/index.html' : url.pathname));
+    if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, 'Not found', 'text/plain');
+    send(200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');
+  } catch (e) {
+    if (!e.status && !(e instanceof SyntaxError)) log(req.method, url.pathname, e.message);
+    if (!res.headersSent) send(e.status || 400, JSON.stringify({ error: e instanceof SyntaxError ? 'Bad request' : e.message.slice(0, 200) }));
+  }
+});
+
+let live = 0;
+const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+server.on('upgrade', (req, socket, head) => {
+  const url = new URL(req.url, 'http://x');
+  const go = fn => wss.handleUpgrade(req, socket, head, ws => {
+    live++;
+    ws.on('close', () => live--);
+    fn(ws);
+  });
+  const refuse = s => socket.end(`HTTP/1.1 ${s}\r\n\r\n`);
+  if (url.pathname === '/phone/audio') return go(ws => attach(ws, pickedUp));
+  if (url.pathname === '/practice') {
+    const h = getHunt(url.searchParams.get('hunt') || '');
+    let from;
+    try {
+      from = new URL(req.headers.origin).host;
+      limit(req, 'talk', 10);
+    } catch {
+      return refuse('403 Forbidden');
+    }
+    if (from !== req.headers.host || !h || !voiceReady()) return refuse('403 Forbidden');
+    if (live >= 6 || h.practising) return refuse('503 Busy');
+    return go(ws => {
+      h.practising = true;
+      const say = o => ws.readyState === 1 && ws.send(JSON.stringify(o));
+      const call = practise(h, { play: b => ws.readyState === 1 && ws.send(b), clear: () => say({ type: 'clear' }), hangup: () => (say({ type: 'end' }), setTimeout(() => ws.close(), 1500)) });
+      call.on('latency', ms => say({ type: 'latency', ms }));
+      ws.on('message', (d, binary) => binary && call.hear(d));
+      ws.on('close', () => ((h.practising = false), call.end('they hung up')));
+    });
+  }
+  refuse('404 Not Found');
+});
+server.listen(config.port, () => log(`Save Some Cash on http://localhost:${config.port} | voice ${voiceReady() ? 'on' : 'off'} | phone ${phoneReady() ? (config.testPhone ? 'on, test phone only' : 'on') : 'off'}`));
+process.on('unhandledRejection', e => log('unhandled:', e?.message));
+export { server };

@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import fs from 'node:fs';
+process.env.DATA_DIR = fs.mkdtempSync(os.tmpdir() + '/ssc-');
+process.env.SARVAM_API_KEY = '';
+const { prices } = await import('../server/money.js');
+const { allowedLink, fromSlug, spokenName, readPage } = await import('../server/product.js');
+const { phone, km, readCard, shortlist } = await import('../server/stores.js');
+const { nextOffer, honest, checkResult } = await import('../server/bargain.js');
+const { takesFloor, isListening, judge, pauseFor, isMachine } = await import('../server/voice/turns.js');
+const { LANGS } = await import('../server/languages.js');
+
+test('prices as people say them', () => {
+  for (const [s, want] of [
+    ['sir 21.5k last', [21500]], ['twenty one thousand five hundred', [21500]], ['इक्कीस हज़ार आठ सौ', [21800]], ['₹1,05,000', [105000]],
+    ['iPhone 16 128 GB ka 69,900 hai', [69900]], ['23,500 bolna, 22,000 final', [23500, 22000]], ['5 baje aana, 2 saal warranty', []],
+  ]) assert.deepEqual(prices(s), want, s);
+});
+test('only Amazon and Flipkart links are ever opened', () => {
+  for (const u of ['https://www.amazon.in/x/dp/B0', 'https://amzn.in/d/a', 'https://dl.flipkart.com/s/x']) assert.ok(allowedLink(u), u);
+  for (const u of ['http://www.amazon.in/x', 'https://amazon.in.evil.com/', 'https://evilflipkart.com', 'https://169.254.169.254/', 'https://amazon.in:8443/', 'file:///etc/passwd']) assert.equal(allowedLink(u), null, u);
+});
+test('product names', () => {
+  assert.equal(spokenName('Apple iPhone 16 (Black, 128 GB)'), 'Apple iPhone 16 128 GB');
+  assert.equal(fromSlug(new URL('https://www.flipkart.com/apple-iphone-16-black/p/itm1')), 'apple iphone 16 black');
+  const page = readPage('<script type="application/ld+json">[{"name":"TV","image":"https://a/b.jpg","offers":{"price":31990}}]</script>', 'flipkart.com');
+  assert.deepEqual(page, { title: 'TV', price: 31990, image: 'https://a/b.jpg' });
+});
+test('phone numbers', () => {
+  assert.equal(phone('090000 00001'), '+919000000001');
+  assert.equal(phone('+91 80 4567 8901'), '+918045678901');
+  assert.equal(phone('1800 123 4567'), '');
+  assert.equal(phone('12345'), '');
+});
+test('shops: inside the radius, once per number, those with a phone first', () => {
+  const at = { lat: 12.9357, lng: 77.6241 };
+  assert.ok(Math.abs(km(at, { lat: 12.9716, lng: 77.5946 }) - 5.1) < 0.2);
+  const card = readCard({ href: 'https://www.google.com/maps/place/A/data=!8m2!3d12.9359!4d77.6151', text: 'A Mobiles\n4.9\nCell phone store · 80ft Road\nOpen · 090000 00001' });
+  assert.deepEqual([card.name, card.rating, card.phone], ['A Mobiles', 4.9, '+919000000001']);
+  const got = shortlist([{ ...card, phone: '' }, card, { ...card }, { ...card, lat: 13.5, phone: '+919999999999' }, { ...card, closed: true, phone: '+918888888888' }], at, 5);
+  assert.deepEqual(got.map(s => s.phone), ['+919000000001', '']);
+});
+test('another brand\'s showroom and repair counters sink to the bottom', async () => {
+  const { rankByFit } = await import('../server/hunt.js');
+  const got = await rankByFit(['Samsung Experience Store', 'King Mobiles', 'Fast Phone Repair', 'Apple Store'].map(name => ({ name, phone: 'x' })), 'Apple iPhone 16');
+  assert.deepEqual(got.map(s => [s.name, s.fits]), [['King Mobiles', true], ['Apple Store', true], ['Samsung Experience Store', false], ['Fast Phone Repair', false]]);
+});
+test('offers go up, stay under their price, and stop', () => {
+  const f = { product: 'TV', onlinePrice: 22499 };
+  const offers = [];
+  for (let n; (n = nextOffer(f, [23000], offers)); ) offers.push(n);
+  assert.equal(offers.length, 3);
+  assert.ok(offers.every((n, i) => n < 23000 && (!i || n > offers[i - 1])), String(offers));
+  assert.equal(nextOffer(f, [], []), null);
+  assert.equal(nextOffer(f, [20000], []) , 18600);
+});
+test('a made-up rival price is never spoken', () => {
+  const f = { product: 'iPhone 16 128 GB', onlinePrice: 69900, rival: { price: 68500 } };
+  assert.ok(honest('ऑनलाइन 69,900 मिल रहा है।', f, []));
+  assert.ok(honest('Another shop is giving 68,500.', f, []));
+  assert.ok(!honest('Another shop is giving 65,000.', f, []));
+  assert.ok(!honest('Amazon pe 64,999 hai.', { ...f, onlinePrice: null }, []));
+  assert.ok(honest('67,000 में हो जाएगा?', f, []));
+});
+test('a price nobody said is not reported', () => {
+  const lines = [{ who: 'shop', text: '23,000 last price' }, { who: 'us', text: '22,000?' }, { who: 'shop', text: 'okay done' }];
+  assert.equal(checkResult({ first_price: 23000, final_price: 22000 }, lines).final_price, 22000);
+  assert.equal(checkResult({ first_price: 23000, final_price: 19999 }, lines).final_price, 23000);
+});
+test('what counts as interrupting', () => {
+  for (const t of ['haan', 'हाँ जी', 'hmm hmm', 'okay okay', 'ji', 'அஆ'.slice(0, 0) || 'சரி']) assert.ok(isListening(t) && !takesFloor(t, 900), t);
+  for (const t of ['nahi', 'hello', 'सुनिए', 'ek minute bhai sahab']) assert.ok(takesFloor(t, 100), t);
+  assert.ok(!takesFloor('stock mein', 200));
+  assert.ok(isMachine('The number you have dialled is currently switched off'));
+});
+test('how long to wait after they pause', async () => {
+  const cut = await judge('Price?', 'price toh sir matlab', async () => ({ done: { noul: 0.9 }, hold: { noul: 0 } }));
+  assert.ok(pauseFor(cut.done) >= 1000);
+  const plain = await judge('Price?', '23,000 rupees.', async () => null); // Prism down: a plain rule answers
+  assert.equal(pauseFor(plain.done), 150);
+  assert.ok((await judge('', 'ek minute check karta hoon', async () => null)).hold);
+});
+test('every language has every fixed line', () => {
+  for (const [k, l] of Object.entries(LANGS)) for (const f of ['hello', 'nudge', 'hold', 'bye', 'think']) assert.ok(l[f], `${k} ${f}`);
+  assert.equal(Object.keys(LANGS).length, 10);
+});

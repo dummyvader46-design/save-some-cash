@@ -1,0 +1,318 @@
+// One live conversation. The transport (a phone line or a browser) gives us sound and plays ours:
+//   { play(mulaw), clear(), hangup() }
+// How a reply gets out fast: the reply is drafted and voiced the moment their words arrive, and held back until we are sure they
+// have finished. If they carry on, the draft is thrown away unheard and a new one starts with everything they said.
+import { EventEmitter } from 'node:events';
+import { config, log } from '../config.js';
+import { LANGS, line } from '../languages.js';
+import { reply } from '../sarvam.js';
+import { prices } from '../money.js';
+import { systemPrompt, turnNote, honest } from '../bargain.js';
+import { Ears } from './stt.js';
+import { Voice, keep } from './tts.js';
+import { toPcm, msOf } from './audio.js';
+import { judge, pauseFor, takesFloor, isListening, isMachine, wordCount } from './turns.js';
+
+const SENTENCE = /^([\s\S]*?(?:[?!।…]+|\.(?!\d))(?=\s|$))/;
+
+export class Call extends EventEmitter {
+  constructor({ transport, facts, lang, ears, voice }) {
+    super();
+    Object.assign(this, { transport, facts, lang });
+    this.voice = voice || new Voice();
+    this.ears = ears || new Ears(facts.product);
+    this.lines = [];
+    this.quotes = [...(facts.earlierQuote ? [facts.earlierQuote] : [])];
+    this.offers = [];
+    this.heard = ''; // what they said that we haven't answered yet
+    this.playEnd = 0; // when the sound we sent will have finished playing
+    this.playing = []; // [{text, from, to}] sentences on their way to their ear
+    this.turn = 0;
+    this.nudges = 0;
+    this.latency = [];
+    this.startedAt = Date.now();
+    this.ears.on('start', () => this.onStart());
+    this.ears.on('partial', t => this.onPartial(t));
+    this.ears.on('end', () => this.onEnd());
+    this.ears.on('final', f => this.onFinal(f));
+    this.ears.on('dead', () => this.end('speech recognition stopped'));
+    this.voice.warm(lang);
+    this.limit = setTimeout(() => this.end('time limit'), config.maxCallMs);
+    // they usually say hello first; if they don't, we do
+    this.pickup = setTimeout(() => this.greet(), 1300);
+  }
+  hear(mulaw) {
+    if (!this.over) this.ears.hear(toPcm(mulaw));
+  }
+  get speaking() {
+    return Date.now() < this.playEnd;
+  }
+  push(who, text, extra) {
+    const l = { who, text, at: Date.now() - this.startedAt, ...extra };
+    this.lines.push(l);
+    this.emit('line', l);
+    return l;
+  }
+  async greet() {
+    if (this.greeted || this.over) return;
+    this.greeted = true;
+    clearTimeout(this.pickup);
+    this.heard = '';
+    await this.fixed(this.facts.greeting || line(this.lang, 'hello', this.facts.product));
+  }
+  // a line made ahead of time
+  async fixed(text) {
+    const turn = ++this.turn;
+    this.dropDraft();
+    const audio = await keep(text, this.lang).catch(() => null);
+    if (!audio || turn !== this.turn || this.over) return;
+    this.push('us', text);
+    this.sound(audio, this.playing[this.playing.push({ text, from: 0, to: 0 }) - 1]);
+    this.watchSilence();
+  }
+  sound(audio, sentence) {
+    const now = Date.now();
+    this.playEnd = Math.max(now, this.playEnd);
+    sentence.from ||= this.playEnd;
+    this.playEnd += msOf(audio.length);
+    sentence.to = this.playEnd;
+    this.transport.play(audio);
+  }
+
+  // ---- hearing them ----
+  onStart() {
+    this.theyTalk = true;
+    this.startAt = Date.now();
+    clearTimeout(this.quiet);
+    clearTimeout(this.gate);
+    if (!this.greeted) clearTimeout(this.pickup);
+    // a cough or a horn starts "speech" that never turns into words: carry on as if it had not happened
+    clearTimeout(this.noise);
+    this.noise = setTimeout(() => {
+      this.theyTalk = false;
+      this.afterSound();
+    }, 2500);
+  }
+  onPartial(t) {
+    if (this.speaking && this.greeted && takesFloor(t, Date.now() - this.startAt)) this.stopTalking(t);
+  }
+  onEnd() {
+    this.theyTalk = false;
+    this.endAt = Date.now();
+    clearTimeout(this.noise);
+    this.noise = setTimeout(() => this.afterSound(), 700); // no words came with that sound
+  }
+  afterSound() {
+    if (!this.greeted) this.greet();
+    else if (this.draft && !this.draft.started) this.openGate(200);
+    else this.watchSilence();
+  }
+  onFinal({ text, lang, sure }) {
+    clearTimeout(this.noise);
+    if (this.over) return;
+    if (!text) return this.afterSound();
+    if (!isListening(text)) clearTimeout(this.ending); // "wait, wait, take it for 21": the call isn't over after all
+    if (isMachine(text)) return this.push('shop', text), this.end('recorded message');
+    this.follow(lang, sure, text);
+    this.nudges = 0;
+    if (!this.greeted) {
+      this.push('shop', text);
+      return this.greet();
+    }
+    if (this.speaking) {
+      const now = this.playing.find(s => Date.now() < s.to);
+      const nearlyDone = this.playEnd - Date.now() < 500;
+      if (!takesFloor(text, 0) && !(nearlyDone && /\?\s*$/.test(now?.text || ''))) {
+        this.push('shop', text, { aside: true });
+        return;
+      }
+      if (!nearlyDone) this.stopTalking(text);
+    }
+    const said = prices(text, Math.max(100, (this.facts.onlinePrice || 0) * 0.3));
+    this.quotes.push(...said.filter(n => !this.facts.onlinePrice || n < this.facts.onlinePrice * 3));
+    if (said.length) this.emit('quote', this.quotes.at(-1));
+    this.push('shop', text);
+    this.heard = (this.heard + ' ' + text).trim();
+    this.answer();
+  }
+  // they switched language: so do we, once it is clear (short words get mislabelled)
+  follow(lang, sure, text) {
+    const l = /-/.test(lang) ? lang : lang && `${lang}-IN`;
+    if (!LANGS[l] || l === this.lang) return (this.other = null);
+    if (sure < 0.75 || wordCount(text) < 3) return;
+    if (this.other === l || wordCount(text) >= 6) {
+      this.lang = l;
+      this.other = null;
+      this.voice.warm(l);
+      this.emit('lang', l);
+    } else this.other = l;
+  }
+  stopTalking(why) {
+    if (!this.speaking) return;
+    const now = Date.now();
+    this.transport.clear();
+    this.playEnd = 0;
+    this.turn++;
+    this.dropDraft();
+    // remember only what reached their ear
+    const cut = this.playing.filter(s => s.from < now);
+    const last = cut.at(-1);
+    const whole = cut.filter(s => s.to <= now).map(s => s.text);
+    if (last && last.to > now) {
+      const words = last.text.split(' ');
+      whole.push(words.slice(0, Math.max(1, Math.round((words.length * (now - last.from)) / (last.to - last.from)))).join(' ') + '...');
+    }
+    const l = this.lines.findLast(l => l.who === 'us');
+    if (l && whole.length) l.text = whole.join(' ');
+    this.playing = [];
+    this.emit('cut', l);
+    log('interrupted by:', why.slice(0, 60));
+  }
+
+  // ---- answering ----
+  dropDraft() {
+    this.draft?.stop.abort();
+    this.draft = null;
+    clearTimeout(this.gate);
+    clearTimeout(this.filler);
+  }
+  messages() {
+    const m = [{ role: 'system', content: systemPrompt(this.facts, this.lang) }];
+    for (const l of this.lines) {
+      if (l.aside) continue;
+      const role = l.who === 'us' ? 'assistant' : 'user';
+      if (m.at(-1).role === role) m.at(-1).content += ' ' + l.text;
+      else m.push({ role, content: l.text });
+    }
+    if (m[1]?.role === 'assistant') m.splice(1, 0, { role: 'user', content: '(the shop picks up)' });
+    const { note, offer } = turnNote(this.facts, this.quotes, this.offers, this.lang);
+    if (m.at(-1).role === 'user') m.at(-1).content += `\n${note}`;
+    return { m, offer };
+  }
+  async answer() {
+    this.dropDraft();
+    const turn = ++this.turn;
+    const d = (this.draft = { stop: new AbortController(), sentences: [], open: false, turn });
+    this.write(d);
+    const ours = this.lines.findLast(l => l.who === 'us')?.text || '';
+    const v = await judge(ours, this.heard);
+    if (this.draft !== d) return;
+    if (v.hold) {
+      this.heard = '';
+      this.onHold = true;
+      return this.fixed(line(this.lang, 'hold'));
+    }
+    this.onHold = false;
+    this.openGate(pauseFor(v.done) - (Date.now() - (this.endAt || Date.now())));
+  }
+  openGate(ms) {
+    clearTimeout(this.gate);
+    const d = this.draft;
+    if (!d) return;
+    this.gate = setTimeout(() => {
+      if (this.draft !== d || this.theyTalk) return; // still talking: the next words start a new draft
+      d.open = true;
+      this.heard = '';
+      // thinking out loud beats dead air, but only when the wait is real
+      this.filler = setTimeout(async () => {
+        const a = !d.started && this.draft === d && (await keep(line(this.lang, 'think'), this.lang).catch(() => null));
+        if (a && !d.started && this.draft === d && !this.theyTalk) this.sound(a, { text: '' });
+      }, 900);
+      this.deliver(d);
+    }, Math.max(0, ms));
+  }
+  async write(d) {
+    const { m, offer } = this.messages();
+    d.offer = offer;
+    let buf = '';
+    const add = text => {
+      const t = text.replace(/\[[^\]]*\]|[*_#`]/g, '').replace(/\s+/g, ' ').trim();
+      if (!t) return;
+      if (!honest(t, this.facts, this.quotes)) return log('not spoken, price is not real:', t);
+      const s = { text: t, parts: [], done: false };
+      d.sentences.push(s);
+      this.voice
+        .say(t, this.lang, b => (s.parts.push(b), this.deliver(d)), d.stop.signal)
+        .catch(e => log('voice:', e.message))
+        .finally(() => ((s.done = true), this.deliver(d)));
+    };
+    try {
+      for await (const t of reply(m, d.stop.signal)) {
+        buf += t;
+        for (let x; (x = buf.match(SENTENCE)); buf = buf.slice(x[0].length)) {
+          if (/\[END\]?/i.test(x[0])) d.end = true;
+          add(x[0]);
+        }
+      }
+    } catch (e) {
+      if (d.stop.signal.aborted) return;
+      log('reply failed:', e.message);
+      d.failed = true;
+    }
+    if (/\[END/i.test(buf)) d.end = true;
+    add(buf.replace(/\[END.*$/i, ''));
+    d.written = true;
+    this.deliver(d);
+  }
+  // play whatever is ready, in order, once the gate is open
+  deliver(d) {
+    if (!d.open || this.draft !== d || this.over || (!d.started && this.theyTalk)) return;
+    for (const s of d.sentences) {
+      while (s.parts.length) {
+        if (!d.started) {
+          d.started = true;
+          clearTimeout(this.filler);
+          this.playing = [];
+          d.line = this.push('us', '');
+          if (this.endAt) this.latency.push(Date.now() - this.endAt);
+          this.emit('latency', this.latency.at(-1));
+        }
+        if (!s.shown) {
+          s.shown = this.playing[this.playing.push({ text: s.text, from: 0, to: 0 }) - 1];
+          d.line.text = (d.line.text + ' ' + s.text).trim();
+          this.emit('line', d.line);
+        }
+        this.sound(s.parts.shift(), s.shown);
+      }
+      if (!s.done) return;
+    }
+    if (!d.written) return;
+    this.draft = null;
+    clearTimeout(this.filler);
+    if (!d.started) return this.fixed(line(this.lang, 'nudge')); // nothing usable came back: keep the line alive
+    if (d.offer && prices(d.line.text).includes(d.offer)) {
+      this.offers.push(d.offer);
+      this.emit('offer', d.offer);
+    }
+    if (d.end) return (this.ending = setTimeout(() => this.end('finished'), this.playEnd - Date.now() + 900));
+    this.watchSilence();
+  }
+  watchSilence() {
+    clearTimeout(this.quiet);
+    if (this.over || !this.greeted) return;
+    const wait = Math.max(0, this.playEnd - Date.now()) + (this.onHold ? 45000 : 6000);
+    this.quiet = setTimeout(() => {
+      if (this.theyTalk || this.speaking || this.draft) return this.watchSilence();
+      this.onHold = false;
+      if (++this.nudges > 2) return this.end('no reply');
+      this.fixed(line(this.lang, 'nudge'));
+    }, wait);
+  }
+  end(why) {
+    if (this.over) return;
+    this.over = true;
+    this.why = why;
+    for (const t of [this.limit, this.pickup, this.quiet, this.noise, this.ending]) clearTimeout(t);
+    this.dropDraft();
+    this.ears.close();
+    this.voice.close();
+    this.transport.hangup();
+    this.lines = this.lines.filter(l => l.text);
+    this.emit('end', { why, lines: this.lines, quotes: this.quotes, lang: this.lang, seconds: Math.round((Date.now() - this.startedAt) / 1000), latency: this.latency });
+  }
+}
+export const prepare = (facts, lang) => {
+  keep(facts.greeting || line(lang, 'hello', facts.product), lang);
+  for (const k of ['nudge', 'hold', 'think']) keep(line(lang, k), lang);
+};
+export { isListening };

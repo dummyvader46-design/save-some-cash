@@ -1,0 +1,65 @@
+# Save Some Cash
+
+The shop down the road is often cheaper than the app, but only if you ring around and bargain. Save Some Cash does the ringing.
+
+Paste an Amazon or Flipkart link and your area. It finds the shops near you, phones them, speaks their language, checks stock, bargains, and shows you the best price it was really given, with every word of every call.
+
+Built for the Sarvam Year-End Hackathon, **Save More Money** track.
+
+## How it works
+
+1. **Product.** Reads the name and online price from the link.
+2. **Shops.** Finds shops of the right kind inside your radius, with phone numbers.
+3. **Round one.** Rings them two at a time. Each call knows the online price and the best price another shop has already given.
+4. **Round two.** Rings the runner-up back: "another shop said 67,000, can you beat it?"
+5. **Result.** Best price, what you save, GST bill, warranty, and the transcript in your language.
+
+No phone needed to try it: **play the shopkeeper** in the browser and let it bargain with you.
+
+## What makes the call feel human
+
+- **It answers fast.** The reply is written and voiced while we are still deciding whether you have finished. If you carry on, that draft is thrown away unheard.
+- **It knows a pause from an ending.** Sarvam Prism judges each pause. "Price toh, matlab..." gets more time than "23,000."
+- **"Haan" is not an interruption.** Listening noises don't stop it. Real words do, and it remembers only the part of its sentence you heard.
+- **It waits when you say "ek minute".**
+- **It follows you into another language** mid-call.
+- **It doesn't lie.** Offers are worked out in code, and any sentence claiming a rival price that isn't real is dropped before it is spoken. Asked if it is an AI, it says yes.
+
+## Sarvam inside
+
+| Product | What it does here | Code |
+| --- | --- | --- |
+| Saaras v4 (realtime) | Hears the shopkeeper, any language, code-mixed | [server/voice/stt.js](server/voice/stt.js) |
+| Sarvam 105B Conversations | Writes each reply during the call | [server/sarvam.js](server/sarvam.js) |
+| Sarvam 105B | Reads the finished call into stock, price, bill, warranty | [server/hunt.js](server/hunt.js) |
+| Sarvam Prism | Has the speaker finished? Are we on hold? What kind of shop sells this? | [server/voice/turns.js](server/voice/turns.js) |
+| Bulbul | The voice, streamed over a socket | [server/voice/tts.js](server/voice/tts.js) |
+| Mayura | Transcripts in the language you read | [server/index.js](server/index.js) |
+
+Set up for Hindi, English, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil and Telugu.
+
+## Run it
+
+You need Node 22 or newer, Google Chrome, and a [Sarvam API key](https://indus.sarvam.ai).
+
+```bash
+git clone <this repo> && cd save-some-cash
+npm install
+cp .env.example .env        # put your SARVAM_API_KEY in it
+git config core.hooksPath .githooks
+npm start                   # http://localhost:8787
+```
+
+That gives you the shop search and "play the shopkeeper". Real phone calls also need a Vobiz number, a public HTTPS address (`PUBLIC_HOST`), a `STREAM_KEY` and an `OPERATOR_CODE`. Set `TEST_PHONE` to your own number first: every call then rings you instead of a shop.
+
+```bash
+npm test                    # free: uses stand-ins for Sarvam and the phone line
+```
+
+## Being a good caller
+
+Calls go out only in shop hours, at most twice a day to a shop, with a daily cap, and never again to a shop that says "don't call". Only someone with the operator code can start real calls. Calls are not recorded; transcripts stay on the server.
+
+## Deploying
+
+The server checks `main` every minute, runs the tests, and goes live only if they pass ([deploy/update.sh](deploy/update.sh)). GitHub holds no server login and no keys.

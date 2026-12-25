@@ -1,0 +1,94 @@
+// Free stand-ins for Sarvam and the phone carrier. They speak the documented message shapes; nothing here leaves this machine.
+import http from 'node:http';
+import { WebSocketServer, WebSocket } from 'ws';
+
+export async function fakeSarvam() {
+  const f = { stt: [], chats: [], spoken: [], judge: () => ({ done: 0.95, hold: 0.02 }), reply: () => 'ठीक है।', read: () => ({}), firstWordMs: 20 };
+  const server = http.createServer(async (req, res) => {
+    let s = '';
+    for await (const c of req) s += c;
+    const b = JSON.parse(s || '{}');
+    const json = o => (res.writeHead(200, { 'content-type': 'application/json' }), res.end(JSON.stringify(o)));
+    if (req.url === '/v2/systemone') {
+      const answers = {};
+      const j = f.judge(b.state);
+      for (const [k, q] of Object.entries(b.questions)) answers[k] = q.type === 'noul' ? { type: 'noul', noul: j[k] ?? 0.5 } : { type: 'choice', choice: Object.keys(q.criteria)[0], confidence: 0.1 };
+      return json({ model: b.model, answers });
+    }
+    if (req.url === '/translate') return json({ translated_text: 'EN:' + b.input });
+    if (req.url === '/v2/chat/completions') {
+      if (!b.stream) return json({ choices: [{ message: { content: JSON.stringify(f.read(b.messages)) } }] });
+      f.chats.push(b.messages);
+      const text = f.reply(b.messages);
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      await new Promise(r => setTimeout(r, f.firstWordMs));
+      for (const w of text.split(/(?<= )/)) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`);
+      return res.end('data: [DONE]\n\n');
+    }
+    res.writeHead(404).end();
+  });
+  const wss = new WebSocketServer({ server });
+  wss.on('connection', (ws, req) => {
+    if (req.url.startsWith('/speech-to-text-realtime')) {
+      ws.heard = 0;
+      f.stt.push(ws);
+      ws.send('{"type":"session.begin"}');
+      ws.on('message', m => (ws.heard += JSON.parse(m).event === 'audio_input' ? 1 : 0));
+      return;
+    }
+    ws.on('message', raw => {
+      const m = JSON.parse(raw);
+      if (m.type !== 'text') return;
+      f.spoken.push(m.data.text);
+      const ms = f.msPerChar ? m.data.text.length * f.msPerChar : 200;
+      setTimeout(() => {
+        ws.send(JSON.stringify({ type: 'audio', data: { audio: Buffer.alloc(ms * 8, 0xff).toString('base64') } }));
+        ws.send('{"type":"event","data":{"event_type":"final"}}');
+      }, 15);
+    });
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  f.port = server.address().port;
+  // the shopkeeper speaks
+  f.say = async (text, { ws = f.stt.at(-1), ms = 60, lang = 'hi-IN', sure = 0.95 } = {}) => {
+    const send = o => ws.send(JSON.stringify(o));
+    send({ type: 'vad.speech_start' });
+    await wait(ms);
+    if (text) send({ type: 'transcript.partial', text });
+    send({ type: 'vad.speech_end' });
+    await wait(15);
+    if (text) send({ type: 'transcript.final', text, language: lang, language_confidence: sure });
+  };
+  f.close = () => (wss.clients.forEach(c => c.terminate()), server.closeAllConnections(), server.close());
+  return f;
+}
+export async function fakeCarrier(appPort, streamKey) {
+  const c = { dialled: [], hungUp: 0, events: [], onDial: () => 'answer' };
+  const server = http.createServer(async (req, res) => {
+    let s = '';
+    for await (const x of req) s += x;
+    res.end('{}');
+    if (req.method === 'DELETE') return c.hungUp++;
+    const b = JSON.parse(s);
+    c.dialled.push(b.to);
+    const local = u => u.replace(/^https:\/\/[^/]+/, `http://127.0.0.1:${appPort}`);
+    if (c.onDial(b.to) !== 'answer') return void fetch(local(b.hangup_url), { method: 'POST' });
+    const xml = await (await fetch(local(b.answer_url), { method: 'POST' })).text();
+    const ws = new WebSocket(`ws://127.0.0.1:${appPort}/phone/audio`);
+    ws.on('open', () => ws.send(JSON.stringify({ event: 'start', start: { streamId: 's', callId: 'c' }, extra_headers: xml.match(/extraHeaders="([^"]*)/)[1] })));
+    ws.on('message', m => c.events.push(JSON.parse(m).event));
+    c.ws = ws;
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  c.port = server.address().port;
+  c.close = () => (c.ws?.terminate(), server.closeAllConnections(), server.close());
+  return c;
+}
+export const wait = ms => new Promise(r => setTimeout(r, ms));
+export async function until(fn, ms = 5000, what = 'condition') {
+  for (const t = Date.now(); Date.now() - t < ms; await wait(10)) {
+    const v = await fn();
+    if (v) return v;
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}

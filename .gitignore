@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.wav
+*.mp3
+*.db
+data/
+logs/
+node_modules/
+.DS_Store
+.claude/

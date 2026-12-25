@@ -1,0 +1,10 @@
+[Unit]
+Description=Save Some Cash
+[Service]
+WorkingDirectory=%h/app
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=2
+MemoryMax=900M
+[Install]
+WantedBy=default.target

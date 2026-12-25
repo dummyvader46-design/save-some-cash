@@ -1,0 +1,5 @@
+[Unit]
+Description=Fetch and deploy the latest Save Some Cash
+[Service]
+Type=oneshot
+ExecStart=%h/app/deploy/update.sh

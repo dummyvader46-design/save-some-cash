@@ -1,0 +1,132 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import fs from 'node:fs';
+import { fakeSarvam, until, wait } from './fakes.js';
+let S, Call;
+before(async () => {
+  S = await fakeSarvam();
+  Object.assign(process.env, { DATA_DIR: fs.mkdtempSync(os.tmpdir() + '/ssc-'), SARVAM_API_KEY: 'x', TTS_PROVIDER: 'sarvam', SARVAM_HTTP: `http://127.0.0.1:${S.port}`, SARVAM_WS: `ws://127.0.0.1:${S.port}` });
+  ({ Call } = await import('../server/voice/call.js'));
+});
+after(() => S.close());
+async function start(facts = {}) {
+  const n = S.stt.length;
+  const t = { bytes: 0, clears: 0, hung: 0 };
+  const call = new Call({ lang: 'hi-IN', facts: { product: 'iPhone 16', title: 'iPhone 16', onlinePrice: 69900, ...facts }, transport: { play: b => (t.bytes += b.length), clear: () => t.clears++, hangup: () => t.hung++ } });
+  await until(() => S.stt[n]);
+  const ws = S.stt[n];
+  return { call, t, say: (x, o) => S.say(x, { ws, ...o }), us: () => call.lines.filter(l => l.who === 'us') };
+}
+const quiet = c => until(() => !c.call.speaking && !c.call.draft, 4000, 'quiet');
+
+test('greets after their hello, answers fast, knows the price', async () => {
+  S.reply = () => 'अच्छा जी, 65,000 में हो जाएगा क्या?';
+  const c = await start();
+  await c.say('हेलो');
+  await until(() => c.us().length === 1);
+  assert.match(c.us()[0].text, /iPhone 16/);
+  await quiet(c);
+  await c.say('हाँ मिल जाएगा, 71,000 का है।');
+  await until(() => c.us().length === 2);
+  assert.deepEqual(c.call.quotes, [71000]);
+  assert.ok(c.call.latency[0] < 400, `took ${c.call.latency[0]} ms`);
+  assert.match(S.chats.at(-1).at(-1).content, /ask for ₹65,000/);
+  assert.deepEqual(c.call.offers, [65000]);
+  c.call.end('test');
+});
+test('speaks first when nobody says hello', async () => {
+  const c = await start();
+  await until(() => c.us().length === 1, 2500);
+  c.call.end('test');
+});
+test('"haan" while it talks does not stop it; real words do', async () => {
+  S.reply = () => 'जी मैं एक कस्टमर के लिए पूछ रहा हूँ और उनको आज ही लेना है।';
+  const c = await start();
+  await c.say('हेलो');
+  await until(() => c.us().length === 1);
+  await quiet(c);
+  S.msPerChar = 40;
+  await c.say('बोलिए क्या चाहिए आपको');
+  await until(() => c.us().length === 2);
+  await wait(200);
+  await c.say('हाँ');
+  await wait(60);
+  assert.equal(c.t.clears, 0);
+  await c.say('नहीं नहीं सुनिए वो मॉडल नहीं है');
+  assert.equal(c.t.clears, 1);
+  assert.match(c.us()[1].text, /\.\.\.$/); // it remembers only what they heard
+  S.msPerChar = 0;
+  c.call.end('test');
+});
+test('waits when they are mid-sentence, then answers all of it once', async () => {
+  S.judge = s => ({ done: /71/.test(s.shopkeeper_said) ? 0.95 : 0.1, hold: 0 });
+  S.reply = () => 'ठीक है।';
+  const c = await start();
+  await c.say('हेलो');
+  await until(() => c.us().length === 1);
+  await quiet(c);
+  await c.say('देखिए उसका price');
+  await wait(500);
+  assert.equal(c.us().length, 1);
+  await c.say('71,000 है।');
+  await until(() => c.us().length === 2);
+  assert.match(S.chats.at(-1).at(-1).content, /देखिए उसका price 71,000/);
+  S.judge = () => ({ done: 0.95, hold: 0 });
+  c.call.end('test');
+});
+test('a cough is not a turn, and "ek minute" is patience', async () => {
+  const c = await start();
+  await c.say('हेलो');
+  await until(() => c.us().length === 1);
+  await quiet(c);
+  await c.say('');
+  await wait(900);
+  assert.equal(c.us().length, 1);
+  S.judge = () => ({ done: 0.9, hold: 0.95 });
+  await c.say('एक मिनट, देखता हूँ');
+  await until(() => c.us().length === 2);
+  assert.match(c.us()[1].text, /देख लीजिए/);
+  assert.ok(c.call.onHold);
+  S.judge = () => ({ done: 0.95, hold: 0 });
+  c.call.end('test');
+});
+test('a false rival price is dropped, the true part is spoken', async () => {
+  S.reply = () => 'दूसरी दुकान 60,000 दे रही है। थोड़ा कम कीजिए ना?';
+  const c = await start();
+  await c.say('हेलो');
+  await until(() => c.us().length === 1);
+  await quiet(c);
+  await c.say('71,000 लगेगा।');
+  await until(() => c.us().length === 2);
+  assert.doesNotMatch(c.us()[1].text, /60,000/);
+  assert.ok(!S.spoken.some(t => t.includes('60,000')));
+  c.call.end('test');
+});
+test('follows them into another language', async () => {
+  const c = await start();
+  await c.say('Hello');
+  await until(() => c.us().length === 1);
+  await quiet(c);
+  await c.say('sir I do not speak Hindi please tell me', { lang: 'en-IN' });
+  assert.equal(await until(() => c.call.lang === 'en-IN' && c.call.lang), 'en-IN');
+  c.call.end('test');
+});
+test('says goodbye and hangs up; a late offer keeps the call open', async () => {
+  S.reply = () => 'ठीक है, धन्यवाद। [END]';
+  const c = await start();
+  await c.say('हेलो');
+  await until(() => c.us().length === 1);
+  await quiet(c);
+  await c.say('नहीं है भाई।');
+  await until(() => c.us().length === 2);
+  S.reply = () => 'अच्छा, 66,000 में?';
+  await quiet(c);
+  await c.say('अरे रुकिए, 67,000 में दे दूंगा');
+  await wait(1200);
+  assert.equal(c.t.hung, 0);
+  S.reply = () => 'शुक्रिया। [END]';
+  await c.say('हाँ ठीक है, आ जाइए दुकान पे');
+  await until(() => c.t.hung === 1);
+  assert.equal(c.call.why, 'finished');
+});

@@ -1,0 +1,78 @@
+// The whole thing: web server, two shops on a stand-in phone line, the ring-back with the best price, and the access rules.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import fs from 'node:fs';
+import net from 'node:net';
+import { WebSocket } from 'ws';
+import { fakeSarvam, fakeCarrier, until, wait } from './fakes.js';
+let S, C, base, port, dir, stop;
+const freePort = () => new Promise(r => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
+const post = (p, b, h = {}) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify(b) });
+before(async () => {
+  S = await fakeSarvam();
+  port = await freePort();
+  C = await fakeCarrier(port, 'k');
+  dir = fs.mkdtempSync(os.tmpdir() + '/ssc-');
+  fs.mkdirSync(dir + '/hunts');
+  const shop = (id, name, phone) => ({ id, name, phone, km: 1, rating: 4.5, state: 'ready', lines: [], result: null });
+  fs.writeFileSync(dir + '/hunts/abcdefghijkl.json', JSON.stringify({ id: 'abcdefghijkl', product: { title: 'iPhone 16', name: 'iPhone 16', onlinePrice: 69900, source: 'Amazon' }, radiusKm: 5, lang: 'hi-IN', state: 'found', message: '', place: null, shops: [shop('a', 'Alpha', '+919000000001'), shop('b', 'Beta', '+919000000002'), shop('c', 'Gone', '+919000000003')] }));
+  Object.assign(process.env, { PORT: port, DATA_DIR: dir, SARVAM_API_KEY: 'x', TTS_PROVIDER: 'sarvam', SARVAM_HTTP: `http://127.0.0.1:${S.port}`, SARVAM_WS: `ws://127.0.0.1:${S.port}`, VOBIZ_API_BASE: `http://127.0.0.1:${C.port}`, VOBIZ_AUTH_ID: 'i', VOBIZ_AUTH_TOKEN: 't', VOBIZ_FROM: '+910000000000', PUBLIC_HOST: 'x.test', STREAM_KEY: 'k', OPERATOR_CODE: 'open', TEST_PHONE: '', CALL_HOURS: '00:00-24:00' });
+  base = `http://127.0.0.1:${port}`;
+  const { server } = await import('../server/index.js');
+  stop = () => (server.closeAllConnections(), server.close());
+  await until(() => fetch(base + '/health').then(r => r.ok, () => false));
+});
+after(() => { stop(); S.close(); C.close(); setTimeout(() => process.exit(), 200).unref(); });
+const hunt = async () => {
+  const r = await fetch(base + '/api/hunts/abcdefghijkl/events');
+  const rd = r.body.getReader();
+  const t = new TextDecoder().decode((await rd.read()).value);
+  await rd.cancel();
+  return JSON.parse(t.replace(/^data: /, ''));
+};
+
+test('closed doors', async () => {
+  assert.equal((await post('/api/hunts/abcdefghijkl/call', { shopIds: ['a'], code: 'wrong' })).status, 403);
+  assert.equal((await fetch(base + '/phone/answer?key=nope&call=x', { method: 'POST' })).status, 403);
+  assert.equal((await fetch(base + '/..%2f.env')).status, 404);
+  assert.equal((await fetch(base + '/%2e%2e/package.json')).status, 404);
+  assert.equal((await post('/api/product', { input: 'https://example.com/x' })).status, 400);
+  assert.equal((await fetch(base + '/api/hunts/../../calls/events')).status, 404);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/practice?hunt=abcdefghijkl`, { origin: 'https://evil.example' });
+  assert.match((await new Promise(r => ws.on('error', r))).message, /403/);
+  const h = await hunt();
+  assert.ok(!JSON.stringify(h).includes('+919000000001')); // the page never gets a full number
+});
+test('rings the shops, then rings the runner-up back with the real best price', async () => {
+  const price = { a: 68000, b: 67000 };
+  S.reply = () => 'ठीक है, धन्यवाद। [END]';
+  S.read = m => { const n = (m[1].content.match(/(\d\d),000/g) || ['0']).map(x => +x.replace(',', '')); return { in_stock: 'yes', first_price: n[0], final_price: Math.min(...n), gst_bill: true, warranty: true, do_not_call: false, note: 'Come by 8.' }; };
+  C.onDial = to => (to.endsWith('3') ? 'busy' : 'answer');
+  assert.equal((await post('/api/hunts/abcdefghijkl/call', { shopIds: ['a', 'b', 'c'], code: 'open' })).status, 200);
+  await until(() => S.stt.length === 2);
+  const answer = async (ws, text) => { await S.say('हेलो', { ws }); await wait(500); await S.say(text, { ws }); };
+  await Promise.all([answer(S.stt[0], '68,000 का है।'), answer(S.stt[1], '67,000 का है।')]);
+  await until(() => S.stt.length === 3, 9000, 'the ring-back');
+  await answer(S.stt[2], 'चलो 66,000 में ले लो।');
+  await until(() => /Another local shop quoted ₹67,000/.test(S.chats.at(-1)[0].content), 2000, 'the real rival price in the ring-back');
+  const h = await until(async () => { const x = await hunt(); return x.state === 'finished' && x; }, 9000, 'the end');
+  assert.equal(h.best.price, 66000);
+  assert.equal(h.best.saved, 3900);
+  assert.equal(h.shops.find(s => s.id === 'c').state, 'no answer');
+  assert.equal(C.dialled.length, 4);
+  assert.ok(C.hungUp >= 3);
+});
+test('play the shopkeeper', async () => {
+  const n = S.stt.length;
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/practice?hunt=abcdefghijkl`, { origin: base });
+  let sound = 0;
+  ws.on('message', (d, bin) => bin && (sound += d.length));
+  await until(() => S.stt[n]);
+  for (let i = 0; i < 10; i++) ws.send(Buffer.alloc(160, 0xff));
+  await until(() => S.stt[n].heard >= 2);
+  await S.say('हेलो', { ws: S.stt[n] });
+  await until(() => sound > 0);
+  ws.close();
+  await until(async () => (await hunt()).shops.find(s => s.id === 'you')?.state === 'done');
+});

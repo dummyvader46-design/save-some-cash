@@ -1,0 +1,53 @@
+:root{color-scheme:light;--paper:#fff;--wash:#f4f7f2;--ink:#17231c;--soft:#5b6a60;--line:#d9e1d8;--green:#0b6b3a;--mint:#dff2e3;--yellow:#ffd34d;--red:#b3261e;--r:10px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.5 Mukta,system-ui,sans-serif}
+header,main,footer{max-width:1160px;margin:auto;padding-inline:24px}
+header{display:flex;justify-content:space-between;align-items:center;padding-block:18px}
+.logo{font:700 24px/1 "Baloo 2",Mukta,sans-serif;color:var(--green);text-decoration:none}
+.made,.small,footer{color:var(--soft);font-size:15px}
+h1{font:700 clamp(30px,4.6vw,50px)/1.1 "Baloo 2",Mukta,sans-serif;letter-spacing:-.01em;max-width:19ch;margin:26px 0 24px;text-wrap:balance}
+h2{font:700 20px/1.2 "Baloo 2",Mukta,sans-serif;margin:0}
+form{display:grid;grid-template-columns:2.2fr 1.4fr .7fr 1.1fr auto;gap:12px;align-items:end;background:var(--wash);padding:18px;border-radius:14px}
+label{display:grid;gap:4px;font-weight:500;font-size:15px}
+input,select{font:inherit;font-size:17px;color:inherit;width:100%;min-width:0;height:48px;padding:0 12px;background:#fff;border:1px solid #b9c6ba;border-radius:var(--r)}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:1px}
+button{font:inherit;cursor:pointer}
+.main{height:48px;padding:0 22px;border:0;border-radius:var(--r);background:var(--green);color:#fff;font-weight:700;white-space:nowrap}
+.main:hover{background:#085730}.main:disabled{background:#8fa898;cursor:default}
+.link{border:0;background:none;padding:0;color:var(--green);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.or{margin:14px 0 0}
+.error{color:var(--red);font-weight:500}
+#result{margin-top:34px;border-top:1px solid var(--line);padding-top:26px}
+.product{display:flex;gap:18px;align-items:center}
+.product img{width:84px;height:84px;object-fit:contain}
+.grow{flex:1;min-width:0}.mini{max-width:460px}.product p{margin:6px 0 0;color:var(--soft)}
+.best{background:var(--mint);border-radius:14px;padding:14px 20px;text-align:right}
+.best b{display:block;font:700 34px/1.1 "Baloo 2";color:var(--green);font-variant-numeric:tabular-nums}
+.message{background:#fff7da;border-radius:var(--r);padding:10px 14px}
+.columns{display:grid;grid-template-columns:1.1fr 1fr;gap:28px;margin-top:20px;align-items:start}
+.shop{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;padding:12px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.shop:hover{background:var(--wash)}.shop.open{background:var(--wash);box-shadow:inset 0 0 0 2px var(--green);border-radius:var(--r)}
+.shop input{width:20px;height:20px;accent-color:var(--green)}
+.shop strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.shop .price{font:700 22px/1.1 "Baloo 2";font-variant-numeric:tabular-nums;text-align:right}
+.shop.win .price{color:var(--green)}
+.shop .sub{grid-column:2/4;color:var(--soft);font-size:15px}
+.live{color:var(--green);font-weight:700}
+.live::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;margin-right:6px;animation:beat 1.1s infinite}
+@keyframes beat{50%{opacity:.25}}
+.callbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:18px}.callbar p{flex-basis:100%;margin:0}
+.talk{position:sticky;top:16px;background:var(--wash);border-radius:14px;padding:18px;min-height:300px;display:flex;flex-direction:column}
+.talkhead{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.lines{flex:1;max-height:54vh;overflow:auto;margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.l{max-width:86%;padding:8px 13px;border-radius:14px;background:#fff;border:1px solid var(--line);align-self:flex-start;overflow-wrap:anywhere}
+.l.us{align-self:flex-end;background:var(--mint);border-color:#bfe0c7}
+.l small{display:block;color:var(--soft)}
+.empty{color:var(--soft)}
+.mic{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.mic #micnote{flex:1}
+.pulse{width:14px;height:14px;border-radius:50%;background:var(--green);animation:beat 1.1s infinite}
+.stop{border:0;border-radius:var(--r);background:var(--red);color:#fff;font-weight:700;height:42px;padding:0 18px}
+footer{padding-block:44px 28px}
+@media(max-width:900px){form{grid-template-columns:1fr 1fr}.wide,form .main{grid-column:1/-1}.columns{grid-template-columns:1fr}.product{flex-wrap:wrap}.best{width:100%;text-align:left}.talk{position:static}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}

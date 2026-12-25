@@ -1,0 +1,106 @@
+// The voice. say(text, lang, push, signal): audio is pushed as it is made, so the first word plays before the sentence is finished.
+import { WebSocket } from 'ws';
+import { config, log } from '../config.js';
+
+let google;
+async function googleSay(text, lang, push, signal) {
+  if (!google) {
+    const m = await import('@google-cloud/text-to-speech');
+    google = new (m.default || m).v1.TextToSpeechClient({ apiKey: config.googleTtsKey });
+  }
+  return new Promise((resolve, reject) => {
+    const st = google.streamingSynthesize();
+    const stop = () => (st.destroy(), resolve());
+    signal?.addEventListener('abort', stop, { once: true });
+    const over = fn => x => (signal?.removeEventListener('abort', stop), fn(x));
+    st.on('data', d => d.audioContent?.length && !signal?.aborted && push(Buffer.from(d.audioContent)));
+    st.on('error', over(e => (signal?.aborted ? resolve() : reject(e))));
+    st.on('end', over(resolve));
+    st.write({ streamingConfig: { voice: { languageCode: lang, name: `${lang}-${config.googleVoice}` }, streamingAudioConfig: { audioEncoding: 'MULAW', sampleRateHertz: 8000 } } });
+    st.write({ input: { text } });
+    st.end();
+  });
+}
+
+// One Voice per call. Sarvam: sockets stay open between sentences, each says one sentence at a time.
+export class Voice {
+  constructor() {
+    this.idle = new Map(); // language -> free sockets
+    this.all = new Set();
+  }
+  warm(lang) {
+    if (config.tts !== 'google') for (let i = 0; i < 2; i++) this.open(lang).then(ws => this.release(lang, ws), () => {});
+  }
+  open(lang) {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(`${config.sarvamWs}/text-to-speech/ws?model=${encodeURIComponent(config.sarvamTtsModel)}&send_completion_event=true`, { headers: { 'api-subscription-key': config.sarvamKey } });
+      this.all.add(ws);
+      const ping = setInterval(() => ws.readyState === 1 && ws.send('{"type":"ping"}'), 20000);
+      ws.on('open', () => {
+        ws.send(JSON.stringify({ type: 'config', data: { language_code: lang === 'or-IN' ? 'od-IN' : lang, speaker: config.sarvamVoice, speech_sample_rate: '8000', output_audio_codec: 'mulaw', min_buffer_size: 30 } }));
+        resolve(ws);
+      });
+      ws.on('error', reject);
+      ws.on('close', () => {
+        clearInterval(ping);
+        this.all.delete(ws);
+        this.idle.set(lang, (this.idle.get(lang) || []).filter(w => w !== ws));
+      });
+    });
+  }
+  release(lang, ws) {
+    if (this.closed) return ws.terminate();
+    this.idle.set(lang, [...(this.idle.get(lang) || []), ws]);
+  }
+  async say(text, lang, push, signal) {
+    if (signal?.aborted) return;
+    if (config.tts === 'google') return googleSay(text, lang, push, signal);
+    const ws = (this.idle.get(lang) || []).shift() || (await this.open(lang));
+    return new Promise((resolve, reject) => {
+      const finish = (fn, x, keep) => {
+        clearTimeout(timer);
+        ws.off('message', onMessage);
+        ws.off('close', onClose);
+        signal?.removeEventListener('abort', onAbort);
+        keep ? this.release(lang, ws) : ws.terminate();
+        fn(x);
+      };
+      let timer = setTimeout(() => finish(reject, new Error('voice: no audio in 3 s')), 3000);
+      const onAbort = () => finish(resolve); // a socket can't be told to stop mid-sentence, so it is dropped
+      const onClose = () => finish(reject, new Error('voice: socket closed'));
+      const onMessage = raw => {
+        const m = JSON.parse(raw);
+        if (m.type === 'audio') {
+          clearTimeout(timer);
+          timer = setTimeout(() => finish(resolve), 8000);
+          push(Buffer.from(m.data.audio, 'base64'));
+        } else if (m.type === 'event' && m.data?.event_type === 'final') finish(resolve, undefined, true);
+        else if (m.type === 'error') finish(reject, new Error(`voice: ${JSON.stringify(m.data).slice(0, 160)}`));
+      };
+      ws.on('message', onMessage);
+      ws.on('close', onClose);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      ws.send(JSON.stringify({ type: 'text', data: { text } }));
+      ws.send('{"type":"flush"}');
+    });
+  }
+  close() {
+    this.closed = true;
+    for (const ws of this.all) ws.terminate();
+  }
+}
+
+// fixed lines (greeting, "hello?") are made once and kept, so they play with no wait
+const kept = new Map();
+export function keep(text, lang) {
+  const k = `${config.tts}|${lang}|${text}`;
+  if (!kept.has(k)) {
+    if (kept.size > 400) kept.delete(kept.keys().next().value);
+    const v = new Voice();
+    const parts = [];
+    const p = v.say(text, lang, b => parts.push(b)).then(() => Buffer.concat(parts)).finally(() => v.close());
+    kept.set(k, p);
+    p.catch(e => (kept.delete(k), log('voice line not made:', e.message)));
+  }
+  return kept.get(k);
+}

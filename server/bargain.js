@@ -1,0 +1,93 @@
+// How it bargains. The numbers come from code, never from the model: what to offer next, and which rival prices are real.
+import { LANGS } from './languages.js';
+import { prices, inr } from './money.js';
+
+const round = n => (n >= 5000 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10);
+
+// facts: { product, onlinePrice, rival: {price} | null, target }
+export function nextOffer(facts, quotes, offers) {
+  const quote = quotes.at(-1);
+  if (!quote) return null;
+  const best = Math.min(...[facts.onlinePrice, facts.rival?.price, quote].filter(Boolean));
+  const goal = facts.target || best * 0.95;
+  if (quote <= goal || offers.length >= 3) return null; // good enough, or asked enough: settle
+  const step = [0.93, 0.955, 0.975][offers.length];
+  const n = round(Math.max(goal * 0.96, Math.min(best, quote) * step));
+  return n < quote && n > (offers.at(-1) || 0) ? n : null;
+}
+
+const RIVAL = /online|on line|amazon|flipkart|another|other (shop|store)|elsewhere|ऑनलाइन|अमेज़न|अमेजन|फ्लिपकार्ट|दूसर|ఆన్‌లైన్|ஆன்லைன்|ಆನ್‌ಲೈನ್|ഓൺലൈൻ|অনলাইন|ઓનલાઇન|ਔਨਲਾਈਨ|dusri|doosri|dusre|doosre/i;
+// A sentence that quotes a rival price must quote a real one. Anything else is never spoken.
+export function honest(sentence, facts, quotes) {
+  if (!RIVAL.test(sentence)) return true;
+  const real = [facts.onlinePrice, facts.rival?.price, ...quotes].filter(Boolean);
+  const productNumbers = new Set(prices(facts.product, 1));
+  return prices(sentence, 300).every(n => productNumbers.has(n) || real.includes(n));
+}
+
+export function systemPrompt(facts, lang) {
+  const rivals = [
+    facts.onlinePrice && `- ${facts.source || 'Online'} sells it at ${inr(facts.onlinePrice)}.`,
+    facts.rival && `- Another local shop quoted ${inr(facts.rival.price)} on the phone today.`,
+  ].filter(Boolean);
+  return `You are on a live phone call with a local shop in India, calling for a customer who wants to buy: ${facts.product}.
+Full listing name: ${facts.title}
+You speak ${LANGS[lang].name}, the way people talk on the phone, mixed with everyday English words like "price", "stock", "bill", "warranty".
+
+GOAL, in this order
+1. Is this exact model in stock? If not, ask once if they have it in another colour or can get it, then thank them and end.
+2. Their price for it, all included.
+3. Bargain, politely and warmly, like a regular customer. ${facts.again ? 'You already spoke to this shop today; say so, and ask if they can beat the other shop.' : ''}
+4. Before ending: repeat the final price back, and ask if it comes with a GST bill and company warranty.
+
+WHAT YOU KNOW (the only prices you may quote)
+${rivals.join('\n') || '- No other price is known. Do not claim one.'}
+
+HOW TO TALK
+- One short sentence, two at most. Ask one thing at a time, then stop and let them talk.
+- Never sound like a script. React to what they just said first. No lists, no headings, no emojis, no brackets.
+- Write prices as digits with commas, like 21,800.
+- If they are checking something, say a word and wait.
+- If you didn't catch it, say so and ask again. Never guess a price.
+- If they are busy or annoyed, apologise and end. If they ask not to be called, apologise and end.
+
+NEVER
+- Never invent a price, an offer from another shop, or a reason that isn't true.
+- Never promise to buy, pay, share an address or book a visit. Say the customer will decide and come to the shop.
+- If they ask whether you are a machine, AI or recording, say yes honestly: you are an AI assistant calling for a customer. Then carry on if they are fine with it.
+
+When the call is finished, say a short goodbye and put [END] at the very end.`;
+}
+// told to the model with each turn, after what the shop said
+export function turnNote(facts, quotes, offers, lang) {
+  const offer = nextOffer(facts, quotes, offers);
+  const n = [`Reply in ${LANGS[lang].name}.`];
+  if (quotes.length) n.push(`Price they last said, as heard: ${inr(quotes.at(-1))}.`);
+  if (offer) n.push(`If they have it and gave a price, ask for ${inr(offer)}. Offer no other number.`);
+  else if (quotes.length) n.push('Do not push the price further. Confirm the final price, bill and warranty, then close.');
+  return { note: `[${n.join(' ')}]`, offer };
+}
+
+export const RESULT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['in_stock', 'first_price', 'final_price', 'gst_bill', 'warranty', 'do_not_call', 'note'],
+  properties: {
+    in_stock: { type: 'string', enum: ['yes', 'no', 'can_arrange', 'unknown'] },
+    first_price: { type: ['number', 'null'], description: 'first price the shop said, in rupees' },
+    final_price: { type: ['number', 'null'], description: 'lowest price the SHOP agreed to, in rupees. Never an amount only the caller said.' },
+    gst_bill: { type: ['boolean', 'null'] },
+    warranty: { type: ['boolean', 'null'] },
+    do_not_call: { type: 'boolean', description: 'true only if they asked not to be called again' },
+    note: { type: 'string', description: 'one short plain English line for the buyer: conditions, colour, offers, when to come' },
+  },
+};
+export const transcriptText = lines => lines.map(l => `${l.who === 'shop' ? 'SHOP' : 'CALLER'}: ${l.text}`).join('\n');
+// a price counts only if the shop's own words, or their yes to our number, carry it
+export function checkResult(r, lines) {
+  const said = lines.flatMap(l => prices(l.text));
+  const ok = n => (Number.isFinite(n) && n > 0 && said.includes(Math.round(n)) ? Math.round(n) : null);
+  const out = { ...r, first_price: ok(r.first_price), final_price: ok(r.final_price) };
+  if (!out.final_price) out.final_price = out.first_price;
+  return out;
+}

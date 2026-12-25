@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="An AI that phones the shops near you and bargains for the best price.">
+<title>Save Some Cash</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700&family=Baloo+2:wght@600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="/">Save Some Cash</a>
+  <span class="made">Voice by Sarvam AI</span>
+</header>
+<main>
+  <section class="ask">
+    <h1>The shop down the road might be cheaper. We'll ring and ask.</h1>
+    <form id="form">
+      <label class="wide">What do you want to buy?
+        <input id="input" required autocomplete="off" placeholder="Paste an Amazon or Flipkart link, or type a name">
+      </label>
+      <label>Your area
+        <input id="area" autocomplete="off" placeholder="Koramangala, Bengaluru">
+      </label>
+      <label>Within
+        <select id="radius"><option value="2">2 km</option><option value="5" selected>5 km</option><option value="10">10 km</option></select>
+      </label>
+      <label>Speak in
+        <select id="lang"><option value="">Local language</option></select>
+      </label>
+      <button class="main" id="find">Find shops</button>
+    </form>
+    <p class="or">Or <button class="link" id="practice" type="button">play the shopkeeper</button> and let it bargain with you, right here in the browser.</p>
+    <p id="error" class="error" role="alert" hidden></p>
+  </section>
+
+  <section id="result" hidden>
+    <div class="product">
+      <img id="photo" alt="" hidden>
+      <div class="grow">
+        <label class="mini">We'll ask shops for
+          <input id="name">
+        </label>
+        <p id="online"></p>
+      </div>
+      <div id="best" class="best" hidden></div>
+    </div>
+    <p id="message" class="message" aria-live="polite" hidden></p>
+    <div class="columns">
+      <div>
+        <div id="shops" class="shops"></div>
+        <div id="callbar" class="callbar" hidden>
+          <label id="codebox">Operator code <input id="code" type="password" autocomplete="off"></label>
+          <button class="main" id="call"></button>
+          <p id="callnote" class="small"></p>
+        </div>
+      </div>
+      <aside id="talk" class="talk">
+        <div class="talkhead"><h2 id="who">Conversation</h2><button class="link" id="translate" hidden>Read in English</button></div>
+        <div id="lines" class="lines"></div>
+        <div id="mic" class="mic" hidden><span class="pulse"></span><span id="micnote">You're the shopkeeper. Say hello.</span><button class="stop" id="hang">Hang up</button></div>
+      </aside>
+    </div>
+  </section>
+</main>
+<footer>Calls are made by an AI assistant, which says so when asked. It only quotes prices it has really seen or been given.</footer>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
