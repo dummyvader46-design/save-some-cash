@@ -89,4 +89,4 @@ Calls go out only in shop hours, at most twice a day to a shop, with a daily cap
 
 ## Deploying
 
-[deploy/setup.sh](deploy/setup.sh) turns a fresh Ubuntu server into a running site with HTTPS. After that the server checks `main` every minute, runs the tests, and goes live only if they pass ([deploy/update.sh](deploy/update.sh)). GitHub holds no server login and no keys.
+[deploy/setup.sh](deploy/setup.sh) turns a fresh Ubuntu server into a running site with HTTPS. After that the server checks `main` every minute, builds and tests each new version in a separate folder, and swaps it in only if the tests pass and nobody is on a call ([deploy/update.sh](deploy/update.sh)). GitHub holds no server login and no keys.
