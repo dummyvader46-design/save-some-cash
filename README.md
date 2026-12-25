@@ -44,6 +44,27 @@ The location sets the languages of a call: the local one, Hindi and English (in 
 
 Set up for Hindi, English, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil and Telugu.
 
+## Use it from your own AI agent
+
+Everything the site does with shops is also a tool, over [MCP](https://modelcontextprotocol.io) or as plain JSON.
+
+| Tool | What it does |
+| --- | --- |
+| `find_shops` | Product (or Amazon/Flipkart link) and area in, nearby shops out |
+| `call_shops` | Rings the shops you pick and bargains. Needs an access key |
+| `get_search` | How the calls are going, every price, the best one |
+| `get_conversation` | Every word of one call |
+
+- **MCP:** `https://save-some-cash.13-207-128-220.sslip.io/mcp` (HTTP, no session, works with the 2026-07-28 version and older clients)
+- **JSON:** `POST /api/v1/<tool>`, described in [/openapi.json](https://save-some-cash.13-207-128-220.sslip.io/openapi.json)
+- **Set-up for each app:** [/agents](https://save-some-cash.13-207-128-220.sslip.io/agents)
+
+```bash
+claude mcp add --transport http save-some-cash https://save-some-cash.13-207-128-220.sslip.io/mcp
+```
+
+Searching needs no key. Ringing real shops needs the operator code as `Authorization: Bearer <code>`, and agents get the same daily limits as everyone else. Code: [server/agents.js](server/agents.js).
+
 ## Run it
 
 You need Node 22 or newer, Google Chrome, and a [Sarvam API key](https://indus.sarvam.ai).

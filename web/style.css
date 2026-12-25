@@ -5,6 +5,7 @@ body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.5 Mukta,s
 header,main,footer{max-width:1160px;margin:auto;padding-inline:24px}
 header{display:flex;justify-content:space-between;align-items:center;padding-block:18px}
 .logo{font:700 24px/1 "Baloo 2",Mukta,sans-serif;color:var(--green);text-decoration:none}
+nav{display:flex;gap:20px;align-items:center}nav a{color:var(--green);font-weight:700;font-size:15px}
 .made,.small,footer{color:var(--soft);font-size:15px}
 h1{font:700 clamp(30px,4.6vw,50px)/1.1 "Baloo 2",Mukta,sans-serif;letter-spacing:-.01em;max-width:19ch;margin:26px 0 24px;text-wrap:balance}
 h2{font:700 20px/1.2 "Baloo 2",Mukta,sans-serif;margin:0}
@@ -65,3 +66,9 @@ footer{padding-block:44px 28px}
 .pin.win{outline:4px solid var(--yellow)}.pin.open{outline:3px solid var(--ink)}
 @media(max-width:900px){form{grid-template-columns:1fr 1fr}.wide,form .main{grid-column:1/-1}.columns{grid-template-columns:1fr}.product{flex-wrap:wrap}.best{width:100%;text-align:left}.talk{position:static}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.doc{max-width:760px}.doc h2{margin:38px 0 8px;font-size:24px}.doc p{margin:10px 0}
+pre{position:relative;background:var(--wash);border:1px solid var(--line);border-radius:var(--r);padding:14px 84px 14px 16px;overflow-x:auto;margin:8px 0 16px}
+code{font:500 14.5px/1.55 ui-monospace,Menlo,Consolas,monospace}pre code{white-space:pre-wrap;overflow-wrap:anywhere}
+.copy{position:absolute;top:8px;right:8px;height:32px;padding:0 12px;background:#fff;border:1px solid #b9c6ba;border-radius:8px;font-size:14px;font-weight:700;color:var(--green)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{font:600 14.5px/1.8 ui-monospace,Menlo,Consolas,monospace}dd{margin:0}
+@media(max-width:600px){dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}}

@@ -9,6 +9,7 @@ import { suggest, placeAt, inIndia } from './places.js';
 import { LANGS, languagesFor } from './languages.js';
 import { createHunt, getHunt, view, callShops, practise, practiceHunt, pickedUp } from './hunt.js';
 import { wake } from './voice/tts.js';
+import { agentTools, mcp, openapi } from './agents.js';
 import { attach, goodKey } from './phone.js';
 
 const WEB = path.join(ROOT, 'web');
@@ -91,11 +92,26 @@ function cleanProduct(p = {}) {
   return { title, name, onlinePrice: n > 0 && n < 1e7 ? n : null, image: /^https:/.test(p.image) ? String(p.image).slice(0, 500) : '', source: ['Amazon', 'Flipkart'].includes(p.source) ? p.source : 'typed' };
 }
 
+const agentCall = agentTools({ limit, ceiling, cleanProduct, isOperator });
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const send = (code, data, type = 'application/json') => (res.writeHead(code, { ...HEADERS, 'content-type': type, 'cache-control': 'no-cache' }), res.end(data));
   try {
     if (url.pathname === '/health') return send(200, JSON.stringify({ ok: true, calls: live }));
+    // for other people's AI agents
+    if (url.pathname === '/mcp') {
+      const from = req.headers.origin;
+      if (from && URL.parse(from)?.host !== req.headers.host) return send(403, '{"error":"Not from another website"}');
+      if (req.method === 'GET' && /text\/html/.test(req.headers.accept || '')) return res.writeHead(302, { location: '/agents' }).end();
+      if (req.method !== 'POST') return res.writeHead(405, { allow: 'POST' }).end();
+      const msg = await body(req).catch(() => null);
+      const out = msg ? await mcp(req, msg, agentCall) : { status: 400, body: { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'That is not valid JSON' } } };
+      return out.body ? send(out.status, JSON.stringify(out.body)) : res.writeHead(out.status).end();
+    }
+    if (url.pathname === '/openapi.json') return send(200, JSON.stringify(openapi(req.headers.host)));
+    const v1 = url.pathname.match(/^\/api\/v1\/(\w+)$/);
+    if (v1 && req.method === 'POST') return send(200, JSON.stringify(await agentCall(v1[1], await body(req), req)));
     const ev = url.pathname.match(/^\/api\/hunts\/([\w-]+)\/events$/);
     if (ev && req.method === 'GET') {
       const h = huntOr404(ev[1]);
@@ -116,7 +132,7 @@ const server = http.createServer(async (req, res) => {
     }
     const lib = { '/vendor/leaflet.js': 'leaflet-src.esm.js', '/vendor/leaflet.css': 'leaflet.css' }[url.pathname];
     if (lib) return send(200, fs.readFileSync(path.join(ROOT, 'node_modules/leaflet/dist', lib)), TYPES[path.extname(lib)]);
-    const file = path.join(WEB, path.normalize(url.pathname === '/' ? '/index.html' : url.pathname));
+    const file = path.join(WEB, path.normalize(url.pathname === '/' ? '/index.html' : path.extname(url.pathname) ? url.pathname : url.pathname + '.html'));
     if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, 'Not found', 'text/plain');
     send(200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');
   } catch (e) {

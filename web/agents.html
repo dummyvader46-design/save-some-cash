@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="Let your own AI agent find local shops, ring them and bargain.">
+<title>For AI agents | Save Some Cash</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700&family=Baloo+2:wght@600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><a class="logo" href="/">Save Some Cash</a><nav><a href="/">Find shops</a></nav></header>
+<main class="doc">
+  <h1>Let your own AI do the haggling</h1>
+  <p>Connect Save Some Cash to the assistant you already use. Then just ask: "Find me an iPhone 16 near Koramangala and see who'll go below the Amazon price."</p>
+
+  <h2>Connect it</h2>
+  <p>The address, for any app that takes an MCP server:</p>
+  <pre><code class="mcp"></code></pre>
+  <p><b>Muse, and other chat assistants.</b> Paste this into the chat:</p>
+  <pre><code id="ask"></code></pre>
+  <p><b>Claude Code.</b> Run this in a terminal:</p>
+  <pre><code id="cc"></code></pre>
+  <p><b>Apps with a settings file.</b> Add this:</p>
+  <pre><code id="json"></code></pre>
+
+  <h2>What it can do</h2>
+  <dl>
+    <dt>find_shops</dt><dd>Give it a product, or an Amazon or Flipkart link, and an area. It returns the shops nearby.</dd>
+    <dt>call_shops</dt><dd>Rings the shops you pick and bargains in their language. Needs an access key.</dd>
+    <dt>get_search</dt><dd>How the calls are going, every price given, and the best one.</dd>
+    <dt>get_conversation</dt><dd>Every word of a call.</dd>
+  </dl>
+
+  <h2>Without MCP</h2>
+  <p>Each tool is also a plain web address that takes and returns JSON. The full description is in <a href="/openapi.json">openapi.json</a>.</p>
+  <pre><code id="curl"></code></pre>
+
+  <h2>Access keys</h2>
+  <p>Finding shops is free and needs no key, up to a daily limit. Ringing real shops needs a key, sent as <code>Authorization: Bearer your-key</code>. Put it in your app's secret or header setting, not in the chat.</p>
+</main>
+<footer>Calls are made by an AI assistant, which says so when asked. It only quotes prices it has really seen or been given.</footer>
+<script type="module" src="/agents.js"></script>
+</body>
+</html>
