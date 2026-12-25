@@ -121,3 +121,19 @@ test('practice accepts a purchase brief and rejects conflicting limits', async (
   assert.ok(h.id);
   assert.equal((await post('/api/practice', { product, preferences: { min: 310, max: 300 } })).status, 400);
 });
+
+test('selected browser calls finish reading the first shop before starting the next', async () => {
+  for (const id of ['a', 'b']) {
+    const ws = new WebSocket('ws://127.0.0.1:' + port + '/practice?hunt=abcdefghijkl&shop=' + id + '&round=demo-round-42', { origin: base });
+    const messages = [];
+    ws.on('message', (data, binary) => {
+      if (!binary) messages.push(JSON.parse(data).type);
+    });
+    await until(() => ws.readyState === 1, 2500);
+    ws.send('finish');
+    await until(() => messages.includes('settled'), 3500);
+    await until(() => ws.readyState === 3, 4000);
+    const h = await hunt();
+    assert.ok(h.shops.find(s => s.id === 'you-' + id && s.practice));
+  }
+});

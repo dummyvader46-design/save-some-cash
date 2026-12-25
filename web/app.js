@@ -1,3 +1,4 @@
+import { nextOffer } from './offer.js';
 import { purchase } from './purchase.js';
 const $ = id => document.getElementById(id);
 const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
@@ -104,10 +105,16 @@ async function openMap() {
     map = L.map('map', { scrollWheelZoom: false }).setView([22.6, 79.5], 4);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
     shopPins = L.layerGroup().addTo(map);
+    map.on('zoomend', () => {
+      plotted = '';
+      if (hunt) drawShops(hunt);
+    });
     map.on('click', e => { if (map.getZoom() < 9) map.setView(e.latlng, 12); movePin(e.latlng); });
   }
   map.invalidateSize();
   if (spot) drawSpot(true);
+  plotted = '';
+  if (hunt) drawShops(hunt);
 }
 async function movePin({ lat, lng }) {
   const n = ++asked;
@@ -128,16 +135,55 @@ function drawSpot(move) {
   circle.setLatLng(at).setRadius(r);
   if (move) map.fitBounds(circle.getBounds(), { padding: [12, 12] });
 }
+const mapped = s => !s.practice && Number.isFinite(s.lat) && Number.isFinite(s.lng);
+let plotted = '';
 function drawShops(h) {
-  if (!map) return;
+  if (!map || $('mapbox').hidden) return;
+  const shops = h.shops.filter(s => !s.practice);
+  const key = JSON.stringify([h.id, open, h.best?.shopId, shops.map(s => [s.id, s.lat, s.lng, s.state, s.name, s.result?.final_price])]);
+  if (key === plotted) return;
+  plotted = key;
   shopPins.clearLayers();
-  for (const s of h.shops) {
-    if (!s.lat) continue;
-    const live = ['ringing', 'talking', 'reading'].includes(s.state), win = h.best?.shopId === s.id;
-    const m = L.marker([s.lat, s.lng], { icon: dot(`pin${win ? ' win' : live ? ' busy' : s.phone && s.fits !== false ? '' : ' off'}${s.id === open ? ' open' : ''}`, 18), title: s.name, alt: s.name, zIndexOffset: win || live ? 500 : 0 });
-    m.on('click', () => { open = s.id; show(hunt); });
-    shopPins.addLayer(m);
+  let selected;
+  // Keep nearby markers clickable without changing the shop coordinates.
+  const occupied = pin ? [map.latLngToLayerPoint(pin.getLatLng())] : [];
+  function markerPosition(shop) {
+    const actual = L.latLng(shop.lat, shop.lng);
+    const point = map.latLngToLayerPoint(actual);
+    let pos = point;
+    for (let i = 1; occupied.some(other => other.distanceTo(pos) < 32); i++) {
+      const angle = i * 2.4, distance = 32 * Math.sqrt(i);
+      pos = point.add([Math.cos(angle) * distance, Math.sin(angle) * distance]);
+    }
+    occupied.push(pos);
+    if (pos === point) return actual;
+    const shifted = map.layerPointToLatLng(pos);
+    L.polyline([actual, shifted], { color: '#17583f', weight: 1.5, interactive: false }).addTo(shopPins);
+    return shifted;
   }
+  shops.forEach((s, i) => {
+    if (!mapped(s)) return;
+    const live = ['ringing', 'talking', 'reading'].includes(s.state);
+    const win = h.best?.shopId === s.id;
+    const label = el('div', 'mapshop');
+    label.append(el('strong', '', s.name));
+    const details = [s.km != null && s.km + ' km', s.result?.final_price && inr(s.result.final_price)].filter(Boolean);
+    if (details.length) label.append(el('div', '', details.join(' · ')));
+    const style = win ? ' win' : live ? ' busy' : s.phone && s.fits !== false ? '' : ' off';
+    const marker = L.marker(markerPosition(s), {
+      icon: dot('pin numbered' + style + (s.id === open ? ' open' : ''), 28, i + 1),
+      title: s.name, alt: s.name, zIndexOffset: s.id === open ? 1500 : win || live ? 500 : 0,
+    });
+    marker.bindTooltip(label, { direction: 'top', offset: [0, -14], permanent: s.id === open || shops.length === 1 });
+    marker.on('click', () => {
+      open = s.id;
+      page = Math.floor(i / PER_PAGE);
+      show(hunt);
+    });
+    shopPins.addLayer(marker);
+    if (s.id === open) selected = marker;
+  });
+  if (selected) map.panInside(selected.getLatLng(), { paddingTopLeft: [95, 80], paddingBottomRight: [95, 40], animate: false });
 }
 $('onmap').onclick = () => {
   if (!$('mapbox').hidden) { $('mapbox').hidden = true; return $('onmap').setAttribute('aria-expanded', 'false'); }
@@ -155,6 +201,7 @@ async function readProduct() {
   $('online').textContent = product.onlinePrice ? `${product.source} price: ${inr(product.onlinePrice)}` : 'No online price yet, so it will bargain without one.';
 }
 function follow(h) {
+  resetPractice();
   events?.close();
   picked.clear();
   open = null; page = 0;
@@ -165,21 +212,22 @@ function follow(h) {
 }
 $('form').onsubmit = e => {
   e.preventDefault();
-  busy($('find'), 'Looking…', async () => {
+  busy($('find'), 'Finding nearby shops…', async () => {
     if (!$('area').value.trim()) { $('area').focus(); throw new Error('Tell us your area, like "Koramangala, Bengaluru".'); }
     await readProduct();
     follow(await api('/api/hunts', { preferences: purchase(), product, area: $('area').value, at: spot, radiusKm: $('radius').value, lang: $('lang').value }));
     await openMap().catch(() => {}); // the list works without it
-    $('mapbox').scrollIntoView({ behavior: 'smooth' });
+    if (hunt?.state === 'searching') $('message').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    else $('mapbox').scrollIntoView({ behavior: 'smooth' });
   });
 };
 $('practice').onclick = () => busy($('practice'), 'getting ready…', async () => {
-  if (!status.voice) throw new Error('The voice is not switched on yet on this server.');
   await readProduct();
+  if (session?.active) return $('talk').scrollIntoView({ block: 'center' });
   follow(await api('/api/practice', { preferences: purchase(), product, lang: $('lang').value || spot?.langs?.[0] || 'hi-IN' }));
+  if (!status.voice) return testShops([], product);
   await talk();
 });
-
 const PER_PAGE = 8, BUSY = ['queued', 'ringing', 'talking', 'reading'];
 const LABEL = { ready: '', queued: 'Next in line', 'no phone': 'No phone number listed', ringing: 'Ringing', talking: 'On the call', reading: 'Noting the price', done: 'Call finished', 'no answer': 'No answer' };
 // not a shopkeeper yet, or never
@@ -196,24 +244,25 @@ function detail(s) {
   if (r.first_price > r.final_price) bits.push(`down from ${inr(r.first_price)}`);
   if (r.gst_bill) bits.push('GST bill');
   if (r.warranty) bits.push('warranty');
-  return [bits.filter(Boolean).join(', '), /^(null|undefined|none)$/i.test(String(r.note).trim()) ? '' : r.note].filter(Boolean).join('. ');
+  return [bits.filter(Boolean).join(', '), /^(null|undefined|none)$/i.test(String(r.note).trim()) ? '' : /^(null|undefined|none)$/i.test(String(r.note).trim()) ? '' : r.note].filter(Boolean).join('. ');
 }
 const AT_ONCE = 3; // the server holds everyone to this too
 const toCall = h => h.shops.filter(s => !s.practice && s.phone && s.fits !== false && ['ready', 'no answer', 'skipped'].includes(s.state));
 const away = (text, href) => Object.assign(el('a', '', text), { href, onclick: e => e.stopPropagation(), ...(href.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' }) });
 const picked = new Set();
 const selectable = s => !s.practice && s.phone && !BUSY.includes(s.state);
-let sending = false;
+let sending = false, session = null;
 
 function updateSelection() {
   const full = picked.size >= AT_ONCE;
   $('selection').hidden = !picked.size;
   $('count').textContent = `${picked.size} of ${AT_ONCE} selected`;
-  $('callpicked').disabled = sending || !status.phone || !picked.size;
+  $('callpicked').textContent = 'Call selected';
+  $('callpicked').disabled = sending || !picked.size;
   $('callall').hidden = !!picked.size;
   for (const box of $('shops').querySelectorAll('.pick')) {
     box.checked = picked.has(box.value);
-    box.disabled = !status.phone || sending || (full && !box.checked);
+    box.disabled = sending || (full && !box.checked);
     box.closest('.shop').classList.toggle('picked', box.checked);
   }
 }
@@ -225,6 +274,7 @@ $('clearshops').onclick = () => {
 $('callpicked').onclick = async () => {
   const current = hunt;
   const ids = [...picked];
+  if (!canDial()) return testShops(ids);
   const names = ids.map(id => current.shops.find(s => s.id === id).name);
   if (!confirm('Call these shops now?\n\n' + names.join('\n'))) return;
   sending = true;
@@ -237,13 +287,15 @@ $('callpicked').onclick = async () => {
   }
 };
 const nice = n => n.replace(/^(\+91)(\d{5})(\d{5})$/, '$1 $2 $3');
-function shopRow(s, win) {
+function shopRow(s, win, number) {
   const row = el('div', `shop${s.id === open ? ' open' : ''}${win ? ' win' : ''}`);
   const sub = el('span', 'sub', s.practice ? '' : `${s.km} km${s.rating ? ` · ${s.rating}★` : ''}`);
   const said = detail(s);
   if (said) sub.append(s.practice ? '' : ' · ', el('span', ['ringing', 'talking'].includes(s.state) ? 'live' : '', said));
   if (s.result?.final_price && s.assessment) sub.append(' · ', el('span', '', s.assessment));
-  row.append(el('strong', '', s.name), el('span', 'price', s.result?.final_price ? inr(s.result.final_price) : ''), sub);
+  const title = el('strong', '', s.name);
+  if (mapped(s)) title.prepend(el('span', 'shopnumber', number));
+  row.append(title, el('span', 'price', s.result?.final_price ? inr(s.result.final_price) : ''), sub);
   if (!s.practice) {
     if (selectable(s)) {
       const box = el('input', 'pick');
@@ -260,14 +312,14 @@ function shopRow(s, win) {
       row.classList.add('selectable');
     }
     const links = el('span', 'links');
-    if (s.phone) links.append(away(nice(s.phone), `tel:${s.phone}`));
+    if (s.phone) links.append(canDial() ? away(nice(s.phone), `tel:${s.phone}`) : el('span', '', nice(s.phone)));
     if (/^https?:/.test(s.website)) links.append(away('Website', s.website));
     if (/^https:/.test(s.url)) links.append(away('Map', s.url));
     row.append(links);
     if (s.phone) {
-      const c = el('button', 'callone', BUSY.includes(s.state) ? 'Calling…' : s.result ? 'Call again' : 'Call');
-      c.disabled = !status.phone || BUSY.includes(s.state);
-      c.setAttribute('aria-label', `Call ${s.name}`);
+      const c = el('button', 'callone', BUSY.includes(s.state) ? 'Calling…' : 'Call');
+      c.disabled = sending || BUSY.includes(s.state);
+      c.setAttribute('aria-label', c.textContent + ' · ' + s.name);
       c.onclick = e => { e.stopPropagation(); open = s.id; ringShops([s.id]); };
       row.append(c);
     }
@@ -279,11 +331,20 @@ function show(h) {
   const found = hunt?.id === h.id && hunt.state === 'searching' && h.state === 'found';
   hunt = h;
   if (!spot && h.place?.lat) { spot = h.place; if (map) drawSpot(true); }
-  $('message').hidden = !h.message;
-  $('message').textContent = h.message;
+  $('message').hidden = h.state !== 'searching' && !h.message;
+  const searching = h.state === 'searching';
+  $('message').classList.toggle('searching', searching);
+  $('result').querySelector('.columns').hidden = searching;
+  if (searching) {
+    const headline = el('strong', '', h.message?.startsWith('Finding nearby ') ? h.message : 'Finding the nearest shops for you…');
+    const context = [h.product.name, h.place?.label || $('area').value, h.radiusKm + ' km'].filter(Boolean);
+    $('message').replaceChildren(headline, el('span', '', context.join(' · ')));
+  } else {
+    $('message').textContent = h.message;
+  }
   const b = h.best;
   $('priority').hidden = !b?.priority;
-  $('priority').textContent = b?.priority ? 'Below your alert price · ' + b.name + ' has it for ' + inr(b.price) + '. Review the quote now.' : '';
+  $('priority').textContent = b?.priority ? 'Below your deal price · ' + b.name + ' has it for ' + inr(b.price) + '. Review the quote now.' : '';
   $('best').hidden = !b;
   if (b) $('best').replaceChildren(el('span', '', `Best: ${b.name}`), el('b', '', inr(b.price)), el('span', '', b.saved > 0 ? `${inr(b.saved)} less than online` : b.bargained > 0 ? `${inr(b.bargained)} bargained off` : 'online is still cheaper or the same'));
   const list = h.shops.filter(s => !s.practice);
@@ -294,8 +355,8 @@ function show(h) {
   }
   const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
   page = Math.min(page, pages - 1);
-  const shown = [...h.shops.filter(s => s.practice), ...list.slice(page * PER_PAGE, (page + 1) * PER_PAGE)];
-  $('shops').replaceChildren(...shown.map(s => shopRow(s, b?.shopId === s.id)));
+  const shown = [...h.shops.filter(s => s.practice && !list.length), ...list.slice(page * PER_PAGE, (page + 1) * PER_PAGE)];
+  $('shops').replaceChildren(...shown.map(s => shopRow(s, b?.shopId === s.id, list.indexOf(s) + 1)));
   const available = new Set(list.filter(selectable).map(s => s.id));
   for (const id of picked) if (!available.has(id)) picked.delete(id);
   updateSelection();
@@ -310,17 +371,19 @@ function show(h) {
   const callable = list.filter(s => s.phone), rest = toCall(h).slice(0, AT_ONCE);
   $('callbar').hidden = !callable.length;
   $('found').textContent = `${list.length} shops, ${callable.length} with a phone number`;
-  $('codebox').hidden = !status.phone && !TEAM;
-  $('callall').disabled = !status.phone || !rest.length || h.state === 'calling';
-  $('callall').textContent = h.state === 'calling' ? 'Calling…' : rest.length > 1 ? `Call ${rest.length} shops` : 'Call';
+  $('codebox').hidden = !TEAM;
+  $('callall').disabled = sending || !rest.length || h.state === 'calling';
+  $('callall').textContent = rest.length > 1 ? 'Call ' + rest.length + ' shops' : 'Call';
   const unlikely = callable.filter(s => s.fits === false).length;
-  $('callnote').textContent = !status.phone ? 'The phone line is not connected yet, so the Call buttons are off. You can still ring a shop yourself.'
-    : `${status.test ? 'Test mode: every call rings the test phone, not the shop.' : `These are real calls to real shops, up to ${AT_ONCE} at a time.`}${unlikely ? ` The suggested batch skips ${unlikely} that may not sell this.` : ''}`;
+  $('callnote').textContent = !canDial() ? 'Browser test · You play each shopkeeper in turn. No phone calls.'
+    : status.test ? 'Test mode: calls ring the test phone.' : 'These calls ring real shops.';
   drawShops(h);
   drawLines();
+  if (found && list.some(mapped) && !map) openMap().catch(() => fail(new Error('Map unavailable. You can still use the shop list.')));
   if (found && h.shops.length) $('callbar').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function drawLines() {
+  if (session?.active || (session && !open)) return renderPractice();
   const s = hunt.shops.find(x => x.id === open);
   $('who').textContent = s ? s.name : 'Conversation';
   const box = $('lines');
@@ -331,6 +394,7 @@ function drawLines() {
 }
 async function ringShops(shopIds) {
   fail();
+  if (!canDial()) return testShops(shopIds);
   if (!$('code').value) { $('code').focus(); return fail(new Error('Enter the operator code first. Calls ring real shops.')); }
   try {
     await api(`/api/hunts/${hunt.id}/call`, { preferences: purchase(), shopIds, code: $('code').value, name: $('name').value });
@@ -339,22 +403,36 @@ async function ringShops(shopIds) {
 }
 $('callall').onclick = () => {
   const ids = toCall(hunt).slice(0, AT_ONCE).map(s => s.id);
+  if (!canDial()) return testShops(ids);
   if (confirm(`Call ${ids.length} shop${ids.length === 1 ? '' : 's'} now?`)) ringShops(ids);
 };
 
 // ---- talk to it from the browser ----
 let hangUp = () => {};
-$('hang').onclick = () => hangUp();
+$('hang').onclick = () => session?.finish ? session.finish() : hangUp();
 const decodeMu = b => { const u = ~b & 255, t = (((u & 15) << 3) + 132) << ((u & 112) >> 4); return (u & 128 ? 132 - t : t - 132) / 32768; };
-async function talk() {
+async function talk(shopId = "", round = null) {
   hangUp();
+  const position = round?.index;
   let mic;
   try {
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch { throw new Error('We need your microphone for this. Allow it in the browser and try again.'); }
+  if (round && (session !== round || !round.active || round.index !== position)) { mic.getTracks().forEach(t => t.stop()); return; }
   const ctx = new AudioContext();
-  await ctx.audioWorklet.addModule('/mic.js');
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/practice?hunt=${hunt.id}`);
+  try {
+    await ctx.audioWorklet.addModule('/mic.js');
+  } catch (error) {
+    mic.getTracks().forEach(t => t.stop());
+    await ctx.close();
+    throw error;
+  }
+  if (round && (session !== round || !round.active || round.index !== position)) {
+    mic.getTracks().forEach(t => t.stop());
+    ctx.close();
+    return;
+  }
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/practice?hunt=${hunt.id}&shop=${encodeURIComponent(shopId)}&round=${round?.key || ""}`);
   ws.binaryType = 'arraybuffer';
   const node = new AudioWorkletNode(ctx, 'mic');
   ctx.createMediaStreamSource(mic).connect(node);
@@ -372,20 +450,259 @@ async function talk() {
       return;
     }
     const m = JSON.parse(e.data);
+    if (round && m.type === 'settled') round.result = m.result || {};
+    if (round && m.type === 'end') {
+      $('disconnect').disabled = true;
+      phase('Checking quote');
+      mic.getTracks().forEach(t => t.stop());
+    }
     if (m.type === 'clear') { playing.forEach(s => s.stop()); playing.clear(); at = 0; }
     if (m.type === 'latency') $('micnote').textContent = `Answered in ${(m.ms / 1000).toFixed(1)} s`;
   };
   $('mic').hidden = false;
   $('micnote').textContent = "You're the shopkeeper. Say hello.";
-  open = 'you';
+  open = shopId ? 'you-' + shopId : 'you';
   hangUp = () => { hangUp = () => {}; ws.close(); mic.getTracks().forEach(t => t.stop()); ctx.close(); $('mic').hidden = true; };
   let began = false;
-  ws.onopen = () => (began = true);
+  ws.onopen = () => {
+    began = true;
+    if (round && session === round && round.active) connected(round);
+  };
+  if (round) round.finish = () => {
+    if (ws.readyState !== 1) return ws.close();
+    $('disconnect').disabled = true;
+    phase('Checking quote');
+    mic.getTracks().forEach(t => t.stop());
+    ws.send('finish');
+  };
   ws.onclose = () => {
+    if (round && (session !== round || round.index !== position || !round.active)) return;
     hangUp();
+    if (round) {
+      if (session !== round || !round.active) return;
+      if (round.result) return completeShop(round, round.result);
+      phase('Disconnected');
+      $('disconnect').disabled = false;
+      $('disconnect').textContent = 'Skip shop';
+      round.finish = () => completeShop(round, {});
+    }
     if (!began) fail(new Error('No free conversations right now. You may have used yours for today, or the line is busy. Try again later.'));
   };
   $('talk').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 $('explain').onclick = () => $('guide').showModal();
+
+function canDial() {
+  return TEAM && status.phone && !!$('code').value.trim();
+}
+
+function testShops(ids, item = hunt?.product) {
+  if (session?.active) return $('talk').scrollIntoView({ block: 'center' });
+  const shops = ids.length ? ids.map(id => hunt.shops.find(s => s.id === id)) : [{ id: '', name: 'Sharma Stores' }];
+  if (!shops.length || shops.some(s => !s)) return fail(new Error('Select a shop first.'));
+  const dialog = $('testshop');
+  $('testinfo').textContent = (status.voice ? 'Speak into your microphone.' : 'Voice is offline. Type the shopkeeper’s price.') +
+    ' You’ll play ' + (shops.length === 1 ? 'one shopkeeper.' : shops.length + ' shopkeepers, one at a time. Hang up to move to the next shop.');
+  $('beginRound').onclick = () => {
+    let limits;
+    try { limits = purchase(); }
+    catch (err) { dialog.close(); fail(err); return; }
+    if (ids.length && hunt.preferences && JSON.stringify(hunt.preferences) !== JSON.stringify(limits)) {
+      dialog.close();
+      return fail(new Error('Your requirements changed. Find shops again to start a fresh comparison.'));
+    }
+    dialog.close();
+    resetPractice();
+    const round = session = {
+      key: crypto.randomUUID(), item, limits, shops, index: 0, active: true,
+      history: [], best: null, voice: !!status.voice,
+    };
+    $('result').hidden = false;
+    $('round').hidden = false;
+    $('talk').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    startShop(round);
+  };
+  dialog.showModal();
+}
+
+function resetPractice() {
+  if (!session) return;
+  clearTimeout(session.timer);
+  session = null;
+  hangUp();
+  $('round').hidden = $('roundButtons').hidden = $('quoteForm').hidden = true;
+}
+
+function phase(label) {
+  $('phase').textContent = label;
+  $('phase').classList.toggle('dialling', label === 'Ringing');
+}
+
+function renderPractice() {
+  const r = session, shop = r.shops[r.index];
+  $('sequence').textContent = r.active ? 'Shop ' + (r.index + 1) + ' of ' + r.shops.length : 'Practice results';
+  $('who').textContent = r.active ? shop.name : 'Price comparison';
+  $('progressShops').replaceChildren(...r.shops.map((s, i) => {
+    const chip = el('span', i < r.history.length ? 'checked' : i === r.index && r.active ? 'now' : '', i + 1);
+    chip.title = s.name;
+    return chip;
+  }));
+  $('dealbest').textContent = r.best ? 'Best confirmed · ' + inr(r.best.price) + ' · ' + r.best.name : 'No confirmed offer yet';
+  const box = $('lines');
+  const lines = r.voice ? hunt.shops.find(s => s.id === 'you-' + shop.id)?.lines || [] : r.lines;
+  box.replaceChildren(...lines.map(l => el('div', 'l ' + l.who, l.text)));
+  if (r.active && !lines.length) box.append(el('p', 'empty', 'Waiting for the shopkeeper…'));
+  box.scrollTop = box.scrollHeight;
+  if ($('review').childElementCount === r.history.length && $('review').dataset.round === r.key) return;
+  $('review').dataset.round = r.key;
+  $('review').replaceChildren(...r.history.map(entry => {
+    const d = el('details', 'pastshop');
+    d.open = entry.expanded;
+    d.ontoggle = () => { entry.expanded = d.open; };
+    d.append(el('summary', '', entry.name + ' · ' + (entry.price ? inr(entry.price) : 'No confirmed quote')));
+    for (const l of entry.lines) d.append(el('p', '', (l.who === 'shop' ? 'Shop: ' : 'Buyer: ') + l.text));
+    return d;
+  }));
+}
+
+function startShop(r) {
+  if (session !== r || !r.active) return;
+  const shop = r.shops[r.index];
+  r.result = null;
+  if (r.voice) {
+    const previous = hunt.shops.find(s => s.id === 'you-' + shop.id);
+    if (previous) previous.lines = [];
+  }
+  r.connected = false;
+  $('micnote').textContent = 'You play the shopkeeper. Say hello.';
+  r.lines = [];
+  r.quote = null;
+  r.bid = null;
+  r.claimed = false;
+  r.offers = [];
+  r.finish = () => completeShop(r, {});
+  $('shopQuote').value = '';
+  $('agree').hidden = $('quoteForm').hidden = true;
+  $('roundButtons').hidden = false;
+  $('disconnect').disabled = false;
+  $('disconnect').textContent = 'Hang up';
+  phase('Ringing');
+  renderPractice();
+  if (r.voice) {
+    const position = r.index;
+    talk(shop.id, r).catch(e => {
+      if (session !== r || r.index !== position || !r.active) return;
+      fail(e);
+      phase('Microphone unavailable');
+      $('disconnect').textContent = 'Skip shop';
+    });
+  } else {
+    r.timer = setTimeout(() => {
+      if (session !== r || !r.active) return;
+      connected(r);
+      r.lines.push({ who: 'us', text: 'Hello, is this ' + shop.name + '? What’s your price for ' + r.item.name + '?' });
+      $('quoteForm').hidden = false;
+      $('shopQuote').focus({ preventScroll: true });
+      renderPractice();
+    }, 800);
+  }
+}
+
+function connected(r) {
+  r.connected = true;
+  phase('Connected');
+  r.timer = setTimeout(() => { if (session === r && r.active) phase('Live transcript'); }, 650);
+}
+
+$('quoteForm').onsubmit = event => {
+  event.preventDefault();
+  const r = session;
+  if (!r?.active || r.voice || !r.connected || r.agreed) return;
+  const field = $('shopQuote');
+  if (!field.reportValidity()) return;
+  const price = field.valueAsNumber;
+  const prior = r.best?.price;
+  if (r.claimed) return;
+  r.lines.push({ who: 'shop', text: inr(price) });
+  r.quote = Math.min(r.quote ?? Infinity, price);
+  const facts = { preferences: r.limits, onlinePrice: r.item.onlinePrice, rival: r.best };
+  const bid = nextOffer(facts, [r.quote], r.offers);
+  const reference = prior && prior < r.quote && !r.offers.length && bid && bid < prior ? 'Another shop quoted ' + inr(prior) + '. ' : '';
+  r.bid = bid;
+  if (bid) r.offers.push(bid);
+  const answer = bid ? reference + 'Could you do ' + inr(bid) + '?' :
+    r.quote > r.limits.max ? 'Thanks, that’s over budget. I’ll pass.' : 'Thanks, I’ve noted your price of ' + inr(r.quote) + '.';
+  r.lines.push({ who: 'us', text: answer });
+  $('agree').hidden = !bid;
+  $('agree').textContent = bid ? 'Accept ' + inr(bid) : '';
+  field.value = '';
+  renderPractice();
+};
+$('agree').onclick = () => {
+  const r = session;
+  if (!r?.bid || !r.active) return;
+  r.quote = r.bid;
+  r.claimed = true;
+  r.bid = null;
+  $('quoteForm').hidden = true;
+  r.lines.push({ who: 'shop', text: 'Agreed at ' + inr(r.quote) + '.' }, { who: 'us', text: 'Thank you. I’ll pass that on.' });
+  $('agree').hidden = true;
+  renderPractice();
+};
+$('disconnect').onclick = () => {
+  const r = session;
+  if (!r?.active) return;
+  clearTimeout(r.timer);
+  if (r.voice) return r.finish();
+  completeShop(r, { final_price: r.quote, in_stock: 'yes', matches: true });
+};
+$('cancelRound').onclick = () => {
+  if (!session) return;
+  session.active = false;
+  clearTimeout(session.timer);
+  session.finish = null;
+  hangUp();
+  $('roundButtons').hidden = $('quoteForm').hidden = true;
+  phase('Stopped');
+  renderPractice();
+};
+function completeShop(r, result) {
+  if (session !== r || !r.active) return;
+  clearTimeout(r.timer);
+  const shop = r.shops[r.index];
+  const lines = r.voice ? hunt.shops.find(s => s.id === 'you-' + shop.id)?.lines || [] : r.lines;
+  const price = result.final_price;
+  const matched = price > 0 && result.in_stock === 'yes' && (!r.limits.notes || result.matches === true);
+  r.history.push({ name: shop.name, lines, price: matched ? price : null });
+  if (matched && (!r.best || price < r.best.price)) r.best = { name: shop.name, price };
+  $('quoteForm').hidden = true;
+  $('disconnect').disabled = true;
+  phase('Disconnected');
+  renderPractice();
+  r.timer = setTimeout(() => {
+    if (session !== r || !r.active) return;
+    if (r.index + 1 < r.shops.length) {
+      r.index++;
+      startShop(r);
+    } else {
+      r.active = false;
+      $('roundButtons').hidden = true;
+      open = null;
+      phase('Complete');
+      r.lines = [];
+      renderPractice();
+    }
+  }, 700);
+}
+
+// Local shopping example. Leave the language picker on its automatic setting.
+if (['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) {
+  $('input').value = 'https://www.amazon.in/SPARX-mens-SF0014G-Navygrey-Flip-flop/dp/B00IZ932WG';
+  $('area').value = '110023';
+  $('radius').value = '10';
+  $('lang').value = '';
+  $('notes').value = 'Blue men’s flip-flops only. Any UK size from 8 to 12 works. Ask if they can deliver today. If delivery is unavailable, tell them that I or a friend will pick up the pair.';
+  $('budget-max').value = '304';
+  $('budget-below').value = '280';
+}

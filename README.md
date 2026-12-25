@@ -2,7 +2,7 @@
 
 Save Some Cash helps shoppers in India compare online prices with quotes from nearby shops by calling about stock, specifications and discounts.
 
-[Open Save Some Cash](https://save-some-cash.13-207-128-220.sslip.io/). Enter a product name or an Amazon or Flipkart link. Choose **play the shopkeeper**, allow microphone access and say hello. You can answer as Sharma Stores without ringing a shop. Try quoting a price, refusing a discount and offering a different size.
+[Open Save Some Cash](https://save-some-cash.13-207-128-220.sslip.io/). Enter a product name or an Amazon or Flipkart link. Choose **Test as shopkeeper**. Allow microphone access and say hello for voice practice, or type a price when voice is offline. You can answer as Sharma Stores without ringing a shop. Try quoting a price, refusing a discount and offering a different size.
 
 ![Save Some Cash search form with product, location, purchase details and price limits](docs/dashboard.png)
 
@@ -13,15 +13,27 @@ Choose **How it works** for a quick walkthrough. The questions below the form ex
 1. Paste a listing or type a product. Check the name and online price if available.
 2. Enter an area or pincode, use your location or pick a spot on the map. Choose 2, 5 or 10 km and a call language. Browser practice only needs a product.
 3. Type or **Dictate** what matters. You have 600 characters. For example, “Any UK size from 8 to 12 works” or “Ask about both automatic and semi-automatic machines.” Stop dictation and edit the text before searching. Dictation uses browser speech recognition where available. The browser may send audio to its speech service.
-4. Enter any firm minimum and maximum in whole rupees. **Alert me below** flags a matching, in-stock quote strictly below that amount on the dashboard. Use these fields for price rules. Use the notes for product details and preferences. If you change the instructions after searching, run **Find shops** again before calling.
-5. Choose **Find shops** to see nearby stores. Tick up to three shops across pages and choose **Call selected**. Review the names before confirming. **Clear** resets the selection. You can also call one shop directly or use the suggested batch. An operator code is required to ring them. The caller checks the store name, asks about the requirements and negotiates using available quotes. It may call the runner-up back to ask for a better price.
+4. Set a maximum and optionally choose **Stop bargaining below**. Once a matching quote is strictly below that price and within budget, the caller confirms it and stops negotiating. You decide whether to buy.
+5. Choose **Find shops**. The numbered pins match the shop list. For slippers and flip-flops, footwear sellers appear first by distance. In browser practice, use **Call** for one shop or tick up to three in the order you want and choose **Call selected**. Choose **Test as shopkeeper** once. Each conversation starts after the previous one finishes. Use **Hang up** to advance or **Stop all** to cancel. No shop receives a phone call in this mode.
 6. Review the transcript, final price, bill and warranty details. Quotes outside the limits or with unconfirmed specifications stay out of the best-price comparison. The buyer decides whether to order. The app does not pay or book purchases.
 
 A shop returning a recent call can continue the conversation. Other incoming callers hear a short message.
 
-![Two sample shops selected for a call](docs/shops.png)
+![Two sample shops selected for practice](docs/shops.png)
 
 When a shop quotes several variants together, the caller pauses bidding to keep each price with the right item. A disputed amount is excluded from the result unless the shop confirms it again. Check the transcript for the alternatives.
+
+### Practise comparing offers
+
+Each shop has a separate transcript in the conversation panel. The next shop can hear the best confirmed matching price from this practice round. A buyer’s unaccepted bid never counts. If voice is offline, type an in-stock quote for the requested item and choose **Send quote**. Select **Accept** to agree to the counteroffer. Text practice runs in the current tab and disappears on reload.
+
+For example, with no tighter limit, if one seller quotes ₹294 and the next asks ₹300, the caller can ask for ₹290. A ₹280 stop threshold keeps the bid under ₹280. A cheaper quote never justifies raising the offer. A price comparison does not place an order.
+
+### How the buyer negotiates
+
+The caller asks for a clear quote before bidding. It keeps sizes separate, respects a fixed price and uses an earlier matching offer only once. For background, see [Harvard’s advice on reciprocal concessions](https://www.pon.harvard.edu/daily/four-strategies-for-making-concessions/), the [Stanford CraigslistBargain example](https://github.com/stanfordnlp/cocoa/blob/master/craigslistbargain/README.md) and [the paper on separating strategy from dialogue](https://aclanthology.org/D18-1256/).
+
+![Comparing an earlier quote with a second seller in browser practice](docs/practice.png)
 
 ## Languages
 
@@ -85,5 +97,7 @@ See [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the
 - Calls with shops and visitors' browser conversations are never recorded. Only tests the team starts, in the browser with a code or on their own phones, are recorded, in [recording.js](server/recording.js). Search details and transcripts are stored on the server, and the team reads them to improve the caller. An hourly cleanup removes all of it after seven days. Avoid entering payment details or personal contact information in the notes.
 
 ## Current status
+
+Browser comparisons run one shop at a time. Voice practice uses the microphone and one practice session per shop. Text practice uses typed prices and a rule-based buyer.
 
 Browser practice is available on the live site. The site is in test-phone mode. Real shop calling is still being tested. Check the quoted model, total and availability with the seller before buying.

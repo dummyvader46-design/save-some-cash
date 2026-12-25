@@ -155,7 +155,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 .market dialog{width:min(440px,92vw);border:0;border-radius:20px;padding:26px;color:var(--ink)}
 .market dialog::backdrop{background:#102d2470}
 .market dialog form{float:right;display:block}
-.market dialog button{background:var(--wash);border:0;border-radius:50%;width:34px;height:34px;font-size:22px}
+.market dialog form button{background:var(--wash);border:0;border-radius:50%;width:34px;height:34px;font-size:22px}
 .market dialog ol{padding-left:20px;margin-bottom:0}
 .market dialog li{padding:7px 0 7px 5px}
 @media(max-width:960px){
@@ -224,3 +224,64 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 .past{border-bottom:1px solid var(--line);padding:12px 4px}.past summary{cursor:pointer}.past .sub{display:block;color:var(--soft);font-size:15px}
 .past audio{width:100%;margin:12px 0}.past .lines{height:auto;max-height:none}
 .market .local-benefit{display:block;margin-top:14px;color:var(--green);font-size:14px;font-weight:600;line-height:1.45}
+.pin.numbered,.shopnumber{display:inline-grid;place-items:center;color:white;font:700 13px/1 'DM Sans',sans-serif}
+.pin.numbered{border-width:2px;text-shadow:0 1px 2px #0005}
+.pin.numbered.off{background:#50665a}
+.shopnumber{background:var(--green);width:23px;height:23px;border-radius:50%;margin-right:8px;vertical-align:middle}
+.mapshop{max-width:185px;white-space:normal;overflow-wrap:anywhere;font:500 14px/1.35 'DM Sans',sans-serif;color:var(--ink)}
+.market .brief{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr))}
+.voicebox{position:relative}
+.market .voicebox #notes{padding-right:50px;min-height:90px}
+.market .voicebox #dictate{position:absolute;right:8px;top:8px;display:grid;place-items:center;width:36px;height:36px;background:var(--wash);border-radius:50%}
+.market #dictate[hidden]{display:none}
+.market #dictate[aria-pressed=true]{background:#ffebe6}
+#micLabel{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+@media(max-width:960px){.market .brief{grid-template-columns:repeat(2,minmax(0,1fr))}.market .brief>label:last-of-type{grid-column:auto}}
+@media(max-width:480px){.market .brief{grid-template-columns:1fr}}
+
+.market #find:disabled{white-space:normal;height:auto;min-height:49px}
+.market #testshop{width:min(480px,94vw);padding:clamp(17px,4vw,28px);box-shadow:0 20px 70px #0e30213d}
+.testbadge{color:var(--green);font-size:13px;font-weight:700;line-height:32px}
+#testtitle{margin:12px 0 6px;font-size:24px;letter-spacing:-.6px}
+#testinfo{margin:0 0 18px;color:var(--soft);font-size:15px}
+@media(max-width:600px){
+.market .shop.selectable .callone{grid-column:2/-1;justify-self:start;min-height:40px}
+.market .shop.selectable .links{grid-column:2/-1}
+}
+.market #message.searching{position:relative;overflow:hidden;padding:28px 18px 28px 94px;border:1px solid #c7e1d3;border-radius:18px;background:#f0f8ef;color:var(--ink);text-align:left;overflow-wrap:anywhere}
+.searching strong,.searching span{display:block}
+.searching strong{font-size:clamp(17px,2vw,22px);line-height:1.3;letter-spacing:-.4px}
+.searching span{font-size:14px;color:var(--soft);margin-top:6px;font-weight:500}
+#message.searching:before{content:'';position:absolute;left:23px;top:calc(50% - 25px);width:50px;height:50px;border-radius:50%;background:radial-gradient(circle,#ffbe32 0 5px,#085538 5px 8px,transparent 9px),conic-gradient(transparent 55%,#12825569 99%,transparent);border:1px solid #92c6ac;animation:shopsweep 2s linear infinite}
+#message.searching:after{content:'';position:absolute;bottom:0;left:0;width:38%;height:4px;background:linear-gradient(90deg,transparent,#138453,#f9b93c,transparent);animation:shopscan 2.2s ease-in-out infinite alternate}
+@keyframes shopsweep{to{transform:rotate(360deg)}}
+@keyframes shopscan{from{transform:translateX(-40%)}to{transform:translateX(205%)}}
+@media(prefers-reduced-motion:reduce){#message.searching:before,#message.searching:after{animation:none}}
+@media(max-width:500px){.market #message.searching{padding:20px 12px 20px 71px}#message.searching:before{left:13px;width:42px;height:42px;top:calc(50% - 21px)}}
+
+/* The practice queue shares the transcript panel with live audio. */
+#testshop .testbadge{font-size:13px;color:var(--green);font-weight:700;line-height:34px}
+#testshop #beginRound{width:100%;border-radius:12px;min-height:50px;white-space:normal}
+#round{margin:10px 0 0}
+.roundhead,#roundButtons,#progressShops{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.roundhead{justify-content:space-between;font-size:14px}
+#phase{display:inline-flex;align-items:center;gap:7px;font-weight:700;color:var(--green)}
+#phase:before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+#phase.dialling{color:#915105}
+#phase.dialling:before{animation:beat 1s infinite}
+#progressShops{margin:10px 0}
+#progressShops span{display:grid;place-items:center;width:26px;height:26px;border:1px solid #b9cabc;border-radius:50%;font-size:14px}
+#progressShops .now{background:var(--green);color:white}
+#progressShops .checked{background:var(--mint);color:var(--green)}
+#dealbest{margin:0;font-weight:700;overflow-wrap:anywhere}
+.pastshop{font-size:14px;border-bottom:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
+.pastshop summary{cursor:pointer}
+#quoteForm{display:grid;grid-template-columns:1fr auto;gap:8px;padding:14px 0 0;background:none}
+#quoteForm label,#agree{grid-column:1/-1}
+#quoteForm .main{padding:0 12px}
+#roundButtons{margin-top:14px;justify-content:space-between}
+.market #talk:has(#round:not([hidden])){max-height:90vh;overflow:auto;scroll-margin:16px}
+#talk:has(#round:not([hidden])) .lines{min-height:106px}
+#talk:has(#round:not([hidden])) #hang{display:none}
+#talk #who{overflow-wrap:anywhere}
+#quoteForm[hidden],#roundButtons[hidden],#round[hidden]{display:none}

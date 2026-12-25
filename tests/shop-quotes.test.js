@@ -19,7 +19,7 @@ test('denying a price cannot turn it into a deal', () => {
   const lines = [pair, { who: 'us', text: 'Size 10 ₹200?' }, shop('Nahi bataya maine do sau rupaye.')];
   assert.deepEqual(shopPrices(lines), [240, 310]);
   const result = checkResult({ first_price: 240, final_price: 200, note: 'null' }, lines);
-  assert.equal(result.final_price, 240);
+  assert.equal(result.final_price, null);
   assert.equal(result.note, '');
   assert.equal(quoteContext(lines, facts).stop, true);
   assert.deepEqual(shopPrices([shop('200'), shop('200 nahi bola maine')]), []);

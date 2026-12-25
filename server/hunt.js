@@ -56,7 +56,11 @@ const KINDS = {
   'footwear shops': ['Shoes and sandals', /shoe|sneaker|sandal|slipper/i],
   'hardware and tool shops': ['Tools, paint, plumbing, electrical fittings', /drill|\btool|paint|\btap\b|wire|switch/i],
 };
+const footwear = /\b(?:flip[\s-]?flops?|slippers?|footwear|chappals?|sliders?|sandals?|sneakers?|shoes?|sparx\s+(?:men|women|sf\d+))\b|चप्पल|जूते/i;
+const sellsFootwear = /footwear|foot wear|shoes?|slippers?|chappal|bata\b|relaxo|sparx|mochi\b|जूते|फुटवियर|चप्पल/i;
+const unrelated = /\b(?:electronics?|electricals?|appliances?|mobiles?|computers?|telecom|furniture|refrigeration|motors?|repair|lg best shop)\b|इलेक्ट्रॉनिक्स|इलेक्ट्रिकल/i;
 export async function shopKind(title) {
+  if (footwear.test(title)) return 'footwear shops';
   const guess = Object.keys(KINDS).find(k => KINDS[k][1].test(title));
   const a = await decide(title, { kind: { type: 'choice', instructions: 'Which kind of local shop in India sells this product?', criteria: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v[0]])) } }, 1500);
   return a?.kind?.confidence > 0.4 ? a.kind.choice : guess || 'electronics and home appliance shops';
@@ -65,6 +69,12 @@ export async function shopKind(title) {
 // a Samsung showroom won't sell an iPhone, and a repair counter sells no phones: those go to the bottom, unticked
 const BRANDS = ['samsung', 'apple', 'iphone', 'oneplus', 'xiaomi', 'mi', 'redmi', 'vivo', 'oppo', 'realme', 'sony', 'lg', 'dell', 'hp', 'lenovo', 'asus', 'bajaj', 'prestige', 'nike', 'adidas', 'puma', 'bata'];
 export async function rankByFit(shops, title) {
+  if (footwear.test(title)) {
+    return shops.filter(s => sellsFootwear.test(s.name) || !unrelated.test(s.name))
+      .map(s => ({ ...s, fits: sellsFootwear.test(s.name) || !/jewell?ery|gift shop|hardware|pharmacy/i.test(s.name) }))
+      .filter(s => s.fits)
+      .sort((a, b) => Number(sellsFootwear.test(b.name)) - Number(sellsFootwear.test(a.name)) || a.km - b.km);
+  }
   const words = s => new Set(s.toLowerCase().match(/[a-z]+/g) || []);
   const wanted = words(title);
   const rule = s => {
@@ -129,9 +139,9 @@ function assessment(p, result) {
   if (result.final_price > p.max) return 'Above maximum';
   if (result.final_price < p.min) return 'Below minimum';
   if (p.notes && result.matches !== true) return 'Check specifications';
-  return priority(p, result) ? 'Below alert price' : '';
+  return priority(p, result) ? 'Below deal price' : '';
 }
-const priced = h => h.shops.filter(s => qualifies(h.preferences, s.result)).sort((a, b) => a.result.final_price - b.result.final_price);
+const priced = h => h.shops.filter(s => (!s.practice || !h.shops.some(other => !other.practice)) && qualifies(h.preferences, s.result)).sort((a, b) => a.result.final_price - b.result.final_price);
 function best(h) {
   const all = priced(h), real = all.filter(s => !isTest(s.by)), [s] = real.length ? real : all;
   if (!s) return null;
@@ -141,7 +151,7 @@ function best(h) {
 
 export async function createHunt({ preferences, product, area, at, radiusKm, lang }) {
   const h = Object.assign(new EventEmitter(), {
-    id: id(), createdAt: Date.now(), preferences, product, radiusKm: Math.min(15, Math.max(1, +radiusKm || 5)), lang: LANGS[lang] ? lang : '', shops: [], state: 'searching', message: 'Looking for shops near you', place: null,
+    id: id(), createdAt: Date.now(), preferences, product, radiusKm: Math.min(15, Math.max(1, +radiusKm || 5)), lang: LANGS[lang] ? lang : '', shops: [], state: 'searching', message: 'Finding the nearest shops that may sell your product…', place: null,
   });
   hunts.set(h.id, h);
   (async () => {
@@ -149,7 +159,7 @@ export async function createHunt({ preferences, product, area, at, radiusKm, lan
     h.place = place;
     h.langs = languagesFor(place.state, h.lang);
     h.lang = h.langs[0];
-    h.message = `Reading the map for ${kind}`;
+    h.message = `Finding nearby ${kind}…`;
     changed(h);
     const found = await findStores(kind, place, h.radiusKm);
     h.shops = (await rankByFit(found.slice(0, 30), h.product.title)).map(s => ({ id: id(), ...s, state: s.phone ? 'ready' : 'no phone', lines: [], result: null }));
@@ -225,7 +235,7 @@ export function run(h, shop, transport, f, onDone) {
         shop.result.final_price = Math.min(earlier.final_price, shop.result.final_price || Infinity);
         if (shop.result.in_stock === 'unknown') shop.result.in_stock = earlier.in_stock;
       }
-      if (shop.result.do_not_call && shop.phone && !isTest(shop.by)) ledger.never.push(shop.phone), saveLedger();
+      if (!shop.practice && shop.result.do_not_call && shop.phone && !isTest(shop.by)) ledger.never.push(shop.phone), saveLedger();
     }
     shop.state = spoke || shop.result ? 'done' : 'no answer';
     changed(h);
@@ -394,14 +404,29 @@ export async function callShops(h, shopIds, tester) {
 }
 
 // ---- play the shopkeeper in the browser ----
-export function practise(h, transport, onDone) {
-  let shop = h.shops.find(s => s.practice);
-  if (!shop) h.shops.unshift((shop = { id: 'you', practice: true, name: 'Sharma Stores', state: 'ready', lines: [], result: null, km: 0 }));
+export function earlierPracticeQuote(h, currentId, roundId) {
+  if (!roundId) return null;
+  return h.shops
+    .filter(s => s.practice && s.practiceRound === roundId && s.id !== currentId &&
+      s.result?.in_stock === 'yes' && (!h.preferences?.notes || s.result.matches === true) &&
+      Number.isSafeInteger(s.result.final_price) && s.result.final_price > 0)
+    .sort((a, b) => a.result.final_price - b.result.final_price)[0] || null;
+}
+
+export function practise(h, transport, onDone, selected, roundId) {
+  const practiceId = selected ? 'you-' + selected.id : 'you';
+  let shop = h.shops.find(s => s.practice && s.id === practiceId);
+  if (!shop) h.shops.unshift((shop = { id: practiceId, practice: true, name: selected ? selected.name + ' (practice)' : 'Sharma Stores', state: 'ready', lines: [], result: null, km: 0 }));
   shop.result = null;
-  const rival = priced(h).find(x => x.id !== shop.id);
-  const f = facts(h, shop, rival ? { rival: { price: rival.result.final_price } } : {});
+  shop.heardPrice = null;
+  shop.ourOffer = null;
+  shop.practiceRound = roundId;
+  // Simulated offers stay within one practice round and never reach telephone calls.
+  const rival = selected ? earlierPracticeQuote(h, shop.id, roundId) : null;
+  const f = facts(h, shop, rival ? { rival: { price: rival.result.final_price, practice: true } } : {});
+  if (selected) f.greeting = shopGreeting(selected.name, h.lang);
   prepare(f, h.lang);
-  return run(h, shop, transport, f, onDone);
+  return run(h, shop, transport, f, () => onDone?.(shop.result));
 }
 export const practiceHunt = (product, lang, preferences) => {
   const h = Object.assign(new EventEmitter(), { id: id(), createdAt: Date.now(), preferences, product, radiusKm: 0, lang: LANGS[lang] ? lang : 'hi-IN', shops: [], state: 'found', message: '', place: null });

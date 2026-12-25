@@ -52,26 +52,25 @@
     <p class="where"><button class="link" id="here" type="button">Use my location</button> <button class="link" id="onmap" type="button" aria-expanded="false" aria-controls="mapbox">Pick on the map</button></p>
     <div id="mapbox" hidden>
       <div id="map"></div>
-      <p class="small" id="maphint">Click the map or drag the pin to where you are. We look for shops inside the circle.</p>
+      <p class="small" id="maphint">Click the map or drag the pin to where you are. Numbered pins match the shops in the list. Tap a pin to see the shop name.</p>
     </div>
       <div class="brief">
         <div>
-          <div class="dictate">
-            <label for="notes">Purchase details</label>
-            <button type="button" id="dictate" aria-pressed="false"><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="1" width="6" height="10" rx="3"/><path d="M2 8a6 6 0 0 0 12 0M8 14v3M5 17h6"/></svg><span id="micLabel">Dictate</span></button>
+          <label for="notes">Purchase requirements, details and context</label>
+          <div class="voicebox">
+            <textarea id="notes" rows="2" maxlength="600" placeholder="e.g. Any UK size 8–12 works. Ask about delivery today."></textarea>
+            <button type="button" id="dictate" aria-label="Dictate purchase requirements" title="Dictate purchase requirements" aria-pressed="false"><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="1" width="6" height="10" rx="3"/><path d="M2 8a6 6 0 0 0 12 0M8 14v3M5 17h6"/></svg><span id="micLabel">Dictate</span></button>
           </div>
-          <textarea id="notes" rows="2" maxlength="600" placeholder="e.g. Any UK size 8–12 works. Ask about delivery today."></textarea>
           <small id="dictation" role="status"></small>
         </div>
-        <label>Minimum (₹)<input id="budget-min" type="number" min="1" max="9999999" placeholder="No minimum"></label>
         <label>Maximum (₹)<input id="budget-max" type="number" min="1" max="9999999" placeholder="No limit"></label>
-        <label>Alert me below (₹)<input id="budget-below" type="number" min="1" max="9999999" placeholder="e.g. 290"></label>
-        <small>Optional · We’ll flag matching quotes below your alert price. You decide whether to buy.</small>
+        <label>Stop bargaining below (₹)<input id="budget-below" type="number" min="2" max="9999999" placeholder="e.g. 290"></label>
+        <small>As soon as a matching offer falls below this amount, we’ll confirm the price and stop negotiating. You decide whether to buy.</small>
       </div>
       <div class="decide">
         <button class="main" id="find">Find shops</button>
         <span>or</span>
-        <button class="try" id="practice" type="button">Play the shopkeeper</button>
+        <button class="try" id="practice" type="button">Test as shopkeeper</button>
       </div>
     </form>
     </div>
@@ -95,7 +94,7 @@
       <div>
         <div id="callbar" class="callbar" hidden>
           <h2 id="found"></h2>
-          <label id="codebox">Operator code <input id="code" type="password" autocomplete="off"></label>
+          <label id="codebox" hidden>Team access code <input id="code" type="password" autocomplete="off"></label>
           <button class="main" id="callall"></button>
           <p id="callnote" class="small"></p>
         </div>
@@ -109,19 +108,42 @@
       </div>
       <aside id="talk" class="talk">
         <div class="talkhead"><h2 id="who">Conversation</h2></div>
+        <section id="round" hidden>
+          <div class="roundhead"><strong id="sequence"></strong><span id="phase" role="status"></span></div>
+          <div id="progressShops"></div>
+          <p id="dealbest" role="status"></p>
+          <div id="review"></div>
+        </section>
         <div id="lines" class="lines"></div>
         <div id="mic" class="mic" hidden><span class="pulse"></span><span id="micnote">You're the shopkeeper. Say hello.</span><button class="stop" id="hang">Hang up</button></div>
+        <form id="quoteForm" hidden>
+          <label for="shopQuote">Your price as shopkeeper (₹)</label>
+          <input id="shopQuote" type="number" min="1" max="9999999" required placeholder="Enter your quote">
+          <button class="main" type="submit">Send quote</button>
+          <button type="button" id="agree" class="callone" hidden>Accept bid</button>
+        </form>
+        <div id="roundButtons" hidden>
+          <button type="button" id="disconnect" class="stop">Hang up</button>
+          <button type="button" id="cancelRound" class="link">Stop all</button>
+        </div>
       </aside>
     </div>
   </section>
   <section class="faq" aria-labelledby="faq-title">
     <h2 id="faq-title">Before you call</h2>
-    <details><summary>Can I try it without calling a shop?</summary><p>Yes. Enter a product, choose Play the shopkeeper and allow microphone access. Answer as the shopkeeper and try giving different prices for two sizes.</p></details>
+    <details><summary>Can I try it without calling a shop?</summary><p>Yes. Enter a product, choose Test as shopkeeper and allow microphone access. Answer as the shopkeeper and try giving different prices for two sizes.</p></details>
     <details><summary>Who gets called?</summary><p>Check the selected shops and the phone status above the list before confirming. In test mode, calls go to the test phone. Real shop calls require an operator code and are still being tested.</p></details>
     <details><summary>Will the assistant buy anything?</summary><p>No. Compare the quotes and check the transcript for the exact model, size and terms. You decide whether to buy.</p></details>
     <details><summary>What happens to the conversation?</summary><p>The app streams audio without saving a recording. Written conversations stay on the server for seven days. The assistant identifies itself as AI when asked.</p></details>
   </section>
 </main>
+<dialog id="testshop" aria-labelledby="testtitle">
+  <form method="dialog"><button aria-label="Close">×</button></form>
+  <div class="testbadge">Browser practice · No phone calls</div>
+  <h2 id="testtitle">Test as shopkeeper</h2>
+  <p id="testinfo"></p>
+  <button type="button" id="beginRound" class="main">Test as shopkeeper</button>
+</dialog>
 <footer>Calls are made by an AI assistant, which says so when asked. It only quotes prices it has really seen or been given.</footer>
 <script type="module" src="/app.js"></script>
 </body>

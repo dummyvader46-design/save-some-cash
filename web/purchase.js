@@ -49,12 +49,10 @@ export function purchase() {
     throw new Error('Review the dictated text, then try again.');
   }
   const values = { notes: notes.value.trim() };
-  for (const key of ['min', 'max', 'below']) {
+  for (const key of ['max', 'below']) {
     const input = field('budget-' + key);
     if (!input.reportValidity()) throw new Error('Check your price limits.');
     if (input.value) values[key] = Number(input.value);
   }
-  if (values.min > values.max) throw new Error('Minimum price cannot exceed maximum price.');
-  if (values.below <= values.min) throw new Error('The alert price must be above the minimum.');
   return values;
 }

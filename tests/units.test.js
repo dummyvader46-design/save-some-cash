@@ -158,3 +158,13 @@ test('a recording: each side in its own ear, in time, and nothing we were cut of
   assert.deepEqual(played, [8000, 8000, 'clear']); // the call itself hears no difference
   assert.equal(fs.statSync(`${TAPES}/abcdefghijkl_you.wav`).mode & 0o077, 0);
 });
+
+test('flip-flops use nearby footwear shops even without a classifier', async () => {
+  const { shopKind, rankByFit } = await import('../server/hunt.js');
+  const title = 'SPARX Men SFG-14 Flip Flops (SF0014G)';
+  for (const term of [title, 'flip-flop', 'flipflops', 'slippers', 'chappal']) {
+    assert.equal(await shopKind(term), 'footwear shops');
+  }
+  const stores = ['LG Best Shop','RV Electronics','City Shoes','Park Footwear'].map((name,i)=>({name,km:5-i}));
+  assert.deepEqual((await rankByFit(stores, title)).map(s=>s.name), ['Park Footwear','City Shoes']);
+});

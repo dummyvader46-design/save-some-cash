@@ -218,6 +218,9 @@ server.on('upgrade', (req, socket, head) => {
       return refuse('403 Forbidden');
     }
     if (from !== req.headers.host || !h || !voiceReady()) return refuse('403 Forbidden');
+    const shopId = url.searchParams.get('shop');
+    const selected = shopId && h.shops.find(s => !s.practice && s.id === shopId);
+    if (shopId && !selected) return refuse('404 Not Found');
     if (live >= 6 || h.practising) return refuse('503 Busy');
     try {
       if (!ourHunts.has(h)) limit(req, 'talk', config.talksEach, 864e5), ceiling(req, 'talk', config.dailyTalks);
@@ -227,9 +230,25 @@ server.on('upgrade', (req, socket, head) => {
     return go(ws => {
       h.practising = true;
       const say = o => ws.readyState === 1 && ws.send(JSON.stringify(o));
-      const call = practise(h, { play: b => ws.readyState === 1 && ws.send(b), clear: () => say({ type: 'clear' }), hangup: () => (say({ type: 'end' }), setTimeout(() => ws.close(), 1500)) });
+      const roundId = url.searchParams.get('round');
+      const queued = !!selected && /^[a-zA-Z0-9-]{8,64}$/.test(roundId || '');
+      const call = practise(h, {
+        play: b => ws.readyState === 1 && ws.send(b),
+        clear: () => say({ type: 'clear' }),
+        hangup: () => {
+          say({ type: 'end' });
+          setTimeout(() => ws.close(), queued ? 55000 : 1500).unref();
+        },
+      }, result => {
+        if (!queued) return;
+        say({ type: 'settled', result });
+        setTimeout(() => ws.close(), 1500).unref();
+      }, selected, queued ? roundId : null);
       call.on('latency', ms => say({ type: 'latency', ms }));
-      ws.on('message', (d, binary) => binary && call.hear(d));
+      ws.on('message', (d, binary) => {
+        if (binary) call.hear(d);
+        else if (queued && d.toString() === 'finish') call.end('they hung up');
+      });
       ws.on('close', () => ((h.practising = false), call.end('they hung up')));
     });
   }
