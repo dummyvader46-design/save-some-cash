@@ -162,7 +162,13 @@ export async function createHunt({ product, area, at, radiusKm, lang }) {
   return h;
 }
 
-const facts = (h, shop, extra = {}) => ({ product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
+export function shopGreeting(name, lang) {
+  const store = name?.trim() || 'Sharma Stores';
+  if (lang === 'hi-IN') return `हेलो, नमस्ते! मेरी बात ${store} से हो रही है क्या?`;
+  if (lang === 'en-IN') return `Hello, am I speaking to ${store}?`;
+}
+
+const facts = (h, shop, extra = {}) => ({ greeting: shopGreeting(shop.name, shop.lang || h.lang), product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
 export function run(h, shop, transport, f, onDone) {
   const call = new Call({ transport, facts: f, lang: (f.back && shop.lang) || h.lang, langs: h.langs });
   Object.assign(shop, { state: 'talking', lines: [], heardPrice: null, answeredBy: null, ended: null });
@@ -365,7 +371,7 @@ export async function callShops(h, shopIds, tester) {
 // ---- play the shopkeeper in the browser ----
 export function practise(h, transport, onDone) {
   let shop = h.shops.find(s => s.practice);
-  if (!shop) h.shops.unshift((shop = { id: 'you', practice: true, name: 'You, the shopkeeper', state: 'ready', lines: [], result: null, km: 0 }));
+  if (!shop) h.shops.unshift((shop = { id: 'you', practice: true, name: 'Sharma Stores', state: 'ready', lines: [], result: null, km: 0 }));
   shop.result = null;
   const rival = priced(h).find(x => x.id !== shop.id);
   const f = facts(h, shop, rival ? { rival: { price: rival.result.final_price } } : {});

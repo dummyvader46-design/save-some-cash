@@ -1,6 +1,6 @@
 // How it bargains. The numbers come from code, never from the model: what to offer next, and which rival prices are real.
 import { LANGS } from './languages.js';
-import { prices, inr } from './money.js';
+import { prices, inr, hindiAmount } from './money.js';
 
 const round = n => (n >= 5000 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10);
 
@@ -13,16 +13,20 @@ export function nextOffer(facts, quotes, offers) {
   if (quote <= goal || offers.length >= 3) return null; // good enough, or asked enough: settle
   const step = [0.93, 0.955, 0.975][offers.length];
   const n = round(Math.max(goal * 0.96, Math.min(best, quote) * step));
-  return n < quote && n > (offers.at(-1) || 0) ? n : null;
+  const amount = Math.min(n, best - 1);
+  return amount > (offers.at(-1) || 0) ? amount : null;
 }
 
-const RIVAL = /online|on line|amazon|flipkart|another|other (shop|store)|elsewhere|ऑनलाइन|अमेज़न|अमेजन|फ्लिपकार्ट|दूसर|ఆన్‌లైన్|ஆன்லைன்|ಆನ್‌ಲೈನ್|ഓൺലൈൻ|অনলাইন|ઓનલાઇન|ਔਨਲਾਈਨ|dusr[aie]|doosr[aie]/i;
+const RIVAL = /online|on line|amazon|flipkart|another|other (shop|store)|elsewhere|ऑनलाइन|अमेज़न|अमेजन|फ्लिपकार्ट|और स्टोर|और दुकान|दूसर|ఆన్‌లైన్|ஆன்லைன்|ಆನ್‌ಲೈನ್|ഓൺലൈൻ|অনলাইন|ઓનલાઇન|ਔਨਲਾਈਨ|dusr[aie]|doosr[aie]/i;
 // A sentence that quotes a rival price must quote a real one. Anything else is never spoken.
 export function honest(sentence, facts, quotes) {
   if (!RIVAL.test(sentence)) return true;
+  if (/another (shop|store)|और स्टोर|और दुकान|दूसर|और स्टोर|और दुकान/i.test(sentence)) {
+    return prices(sentence, 100).every(n => n === facts.rival?.price);
+  }
   const real = [facts.onlinePrice, facts.rival?.price, ...quotes].filter(Boolean);
   const productNumbers = new Set(prices(facts.product, 1));
-  return prices(sentence, 300).every(n => productNumbers.has(n) || real.includes(n));
+  return prices(sentence, 100).every(n => productNumbers.has(n) || real.includes(n));
 }
 
 // a shop we phoned is ringing us
@@ -38,9 +42,10 @@ Full listing name: ${facts.title}
 ${facts.back ? ringBack(facts.back) : ''}You speak ${LANGS[lang].name}, the way people talk on the phone, mixed with everyday English words like "price", "stock", "bill", "warranty".
 
 GOAL, in this order
-1. Is this exact model in stock? If not, ask once if they have it in another colour or can get it, then thank them and end.
+1. If you asked for the store, wait for confirmation. If wrong, politely end the call. After confirmation, ask for availability and price like a local buyer. Lead with brand, audience and everyday category. Never read the listing aloud or spell out a brand. Say Sparx as स्पार्क्स in Hindi. For Sparx men's flip-flops ask "जी, स्पार्क्स की मेन्स चप्पलें आपके यहाँ मिलेंगी क्या? कितने की मिलेंगी?" Use the actual product and conversation language. Only give the short model code exactly as listed when asked or needed to distinguish variants. Confirm the exact variant before accepting a quote. Is this exact model in stock? If not, ask once if they have it in another colour or can get it, then thank them and end.
 2. Their price for it, all included.
-3. Bargain, politely and warmly, like a regular customer. ${facts.again ? 'You already spoke to this shop today; say so, and ask if they can beat the other shop.' : ''}
+3. In Hindi never echo the opening quote. Ask only the short offer question, no filler or सब कुछ मिलाके. If refused, only with a verified cheaper local quote say "एक और स्टोर ने {actual local price} में बोला है।" Substitute the real rival amount, then repeat the same bid once. Never present online prices as local quotes. On another refusal or without a cheaper rival ask "अच्छा ठीक है, कुछ तो कम कीजिए। आप कितना कम कर सकते हैं?" Wait for their answer. Respect a firm final price. Ask once "अगर मैं लोकेशन भेजूँ तो आप डिलीवरी करा सकते हैं क्या?" If yes ask whether WhatsApp works for the location. If no say "अच्छा ठीक है, फिर मैं खुद आकर या किसी को भेजकर ले सकता हूँ।" Never promise payment or messages. Skip delivery if already discussed or they want to end.
+Bargain, politely and warmly, like a regular customer. ${facts.again ? 'You already spoke to this shop today; say so, and ask if they can beat the other shop.' : ''}
 4. Before ending: repeat the final price back, and ask if it comes with a GST bill and company warranty.
 
 WHAT YOU KNOW (the only prices you may quote)
@@ -69,7 +74,18 @@ export function turnNote(facts, quotes, offers, lang, unsure) {
   if (unsure) return { note: `[${n[0]} They said a price but the number was not clear. Ask them to say the price once more. Quote no number yourself.]`, offer };
   if (quotes.length) n.push(`Price they last said, as heard: ${inr(quotes.at(-1))}.`);
   if (facts.onlinePrice && quotes.at(-1) < facts.onlinePrice) n.push('That is already below the online price, so do not use the online price to argue.');
-  if (offer) n.push(`If they have it and gave a price, ask for ${inr(offer)}. Offer no other number.`);
+  if (lang === 'hi-IN' && offers.length) {
+    if (facts.rival?.price && facts.rival.price < quotes.at(-1)) {
+      n.push('On first refusal only, the verified other store price is ' + hindiAmount(facts.rival.price) + '. Then ask separately: ' + hindiAmount(offers.at(-1)) + ' में हो पाएगा क्या?');
+    } else {
+      n.push('No cheaper local quote. Skip the competitor line.');
+    }
+    n.push('Do not raise your bid. Follow the refusal, best-price and delivery steps from the conversation. After agreement move on.');
+    return { note: '[' + n.join(' ') + ']', offer: null };
+  }
+  if (lang === 'hi-IN' && offer) {
+    n.push('When asking for a discount say only: ' + hindiAmount(offer) + ' में हो जाएगा क्या?');
+  } else if (offer) n.push(`If they have it and gave a price, ask for ${inr(offer)}. Offer no other number.`);
   else if (quotes.length) n.push('Do not push the price further. Confirm the final price, bill and warranty, then close.');
   return { note: `[${n.join(' ')}]`, offer };
 }
