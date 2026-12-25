@@ -12,6 +12,7 @@ import { LANGS, languagesFor, line } from './languages.js';
 import { locate, findStores, fillIn } from './stores.js';
 import { Call, prepare } from './voice/call.js';
 import { dial, hangUp } from './phone.js';
+import { tape, TAPES } from './recording.js';
 import { RESULT_SCHEMA, transcriptText, checkResult } from './bargain.js';
 
 const DIR = path.join(config.dataDir, 'hunts');
@@ -26,12 +27,11 @@ const ledger = (() => {
     return { calls: [], never: [] };
   }
 })();
-// searches and conversations are kept for a week, then deleted
+// searches, conversations and recordings are kept for a week, then deleted
 const WEEK = 7 * 864e5;
 export function tidy() {
   for (const [i, h] of hunts) if (Date.now() - h.createdAt > 6 * 36e5 && !h.listenerCount('change') && !['searching', 'calling'].includes(h.state)) hunts.delete(i);
-  for (const f of fs.readdirSync(DIR)) {
-    const file = path.join(DIR, f);
+  for (const file of [DIR, TAPES].flatMap(d => fs.readdirSync(d).map(f => path.join(d, f)))) {
     if (Date.now() - fs.statSync(file).mtimeMs > WEEK) fs.rmSync(file);
   }
 }
@@ -186,17 +186,25 @@ export function shopGreeting(name, lang) {
 }
 
 const facts = (h, shop, extra = {}) => ({ preferences: h.preferences, greeting: shopGreeting(shop.name, shop.lang || h.lang), product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
+const said = ({ who, text, at }) => ({ who, text, ...(at >= 0 && { at: Math.round(at / 100) / 10 }) }); // at: seconds into the call
 export function run(h, shop, transport, f, onDone) {
-  const call = new Call({ transport, facts: f, lang: (f.back && shop.lang) || h.lang, langs: h.langs });
-  Object.assign(shop, { state: 'talking', lines: [], heardPrice: null, answeredBy: null, ended: null });
+  // only our own tests are recorded: never a visitor, never a shop
+  const kept = (shop.practice ? h.team : isTest(shop.by)) && tape(h.id, shop.id, transport);
+  const call = new Call({ transport: kept ? kept.transport : transport, facts: f, lang: (f.back && shop.lang) || h.lang, langs: h.langs });
+  if (kept) {
+    const hear = call.hear.bind(call);
+    call.hear = b => (kept.heard(b), hear(b));
+  }
+  Object.assign(shop, { at: Date.now(), state: 'talking', lines: [], heardPrice: null, answeredBy: null, ended: null });
   changed(h);
-  call.on('line', () => ((shop.lines = call.lines.map(({ who, text }) => ({ who, text })).filter(l => l.text)), changed(h)));
+  call.on('line', () => ((shop.lines = call.lines.map(said).filter(l => l.text)), changed(h)));
   call.on('quote', n => ((shop.heardPrice = n), changed(h)));
   call.on('offer', n => ((shop.ourOffer = n), changed(h)));
   call.on('auto', kind => ((shop.answeredBy = kind), changed(h)));
   call.on('person', () => ((shop.answeredBy = null), changed(h)));
   call.on('end', async r => {
-    Object.assign(shop, { ended: r.why, state: 'reading', lang: r.lang, lines: r.lines.map(({ who, text }) => ({ who, text })), seconds: r.seconds, latency: r.latency });
+    kept && kept.save().catch(e => log('recording:', e.message));
+    Object.assign(shop, { ended: r.why, state: 'reading', lang: r.lang, lines: r.lines.map(said), seconds: r.seconds, latency: r.latency });
     changed(h);
     const spoke = r.lines.some(l => l.who === 'shop');
     if (spoke) {
@@ -400,4 +408,17 @@ export const practiceHunt = (product, lang, preferences) => {
   hunts.set(h.id, h);
   return h;
 };
+// Every conversation of the last week, newest first, for the team only
+export function pastCalls(max = 20, mine = false) {
+  const all = fs.readdirSync(DIR).filter(f => f.endsWith('.json')).flatMap(f => {
+    const i = f.slice(0, -5);
+    try {
+      const h = hunts.get(i) || JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
+      return h.shops.filter(s => s.lines?.length).map(s => ({ h, s, at: s.at || h.createdAt, kind: s.practice ? (h.team ? 'browser test' : 'browser') : isTest(s.by) ? 'phone test' : 'shop' }));
+    } catch {
+      return []; // half a file from an old crash
+    }
+  });
+  return all.filter(c => !mine || /test/.test(c.kind)).sort((a, b) => b.at - a.at).slice(0, max);
+}
 export { line };

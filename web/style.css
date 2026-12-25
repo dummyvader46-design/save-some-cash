@@ -220,3 +220,6 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 .market .faq{margin-top:26px}
 .market .control input::placeholder{font-size:14px}
 }
+.teamform{grid-template-columns:1fr auto;margin:18px 0}
+.past{border-bottom:1px solid var(--line);padding:12px 4px}.past summary{cursor:pointer}.past .sub{display:block;color:var(--soft);font-size:15px}
+.past audio{width:100%;margin:12px 0}.past .lines{height:auto;max-height:none}

@@ -5,7 +5,7 @@ const el = (tag, cls, text) => Object.assign(document.createElement(tag), { clas
 let status = {}, product = null, hunt = null, open = null, events = null, page = 0;
 
 const TEAM = location.hash === '#team'; // our own people type their code here, and the visitors' limits don't apply to them
-if (TEAM) $('form').after($('codebox'));
+if (TEAM) $('form').after($('codebox'), el('p', 'small', 'With your code, conversations started here are recorded and kept for 7 days. See them at /calls.'));
 
 async function api(path, data) {
   const code = TEAM && $('code').value.trim();

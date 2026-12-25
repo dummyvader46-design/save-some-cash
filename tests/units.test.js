@@ -136,3 +136,25 @@ test('a shop is blocked for good only on its own words about calling', async () 
   assert.deepEqual([r(null), r('Theek hai, aa jaiye'), r('never call again'), r('dobara phone mat karna')], [false, false, false, true]);
   assert.ok(unclearPrice('Zabrath hazaar lagega') && !unclearPrice('sarsath hazaar lagega') && !unclearPrice('67 hazaar'));
 });
+test('tests never see the real settings: with a .env here, they could ring real people', async () => {
+  const { config } = await import('../server/config.js');
+  assert.deepEqual([config.vobiz.id, config.vobiz.token, config.voicelink.token, config.testPhone, config.testers.length], ['', '', '', '', 0]);
+});
+test('a recording: each side in its own ear, in time, and nothing we were cut off before saying', async () => {
+  const { tape, TAPES } = await import('../server/recording.js');
+  const played = [], t = tape('abcdefghijkl', 'you', { play: b => played.push(b.length), clear: () => played.push('clear'), hangup() {} });
+  t.transport.play(Buffer.alloc(8000, 0x10)); // a second of ours, sent at once
+  t.transport.play(Buffer.alloc(8000, 0x10));
+  await new Promise(r => setTimeout(r, 200));
+  t.heard(Buffer.alloc(800, 0x20)); // 100 ms of theirs, just now
+  t.transport.clear(); // they spoke over us
+  await t.save();
+  const w = fs.readFileSync(`${TAPES}/abcdefghijkl_you.wav`), ms = (w.length - 44) / 32;
+  const span = ear => { let a = -1, z = 0; for (let i = 0; i < ms * 8; i++) if (w.readInt16LE(44 + i * 4 + ear * 2)) (a < 0 && (a = i / 8), (z = i / 8)); return [a, z]; };
+  const [them, us] = [span(0), span(1)];
+  assert.ok(ms >= 200 && ms < 700, `${ms} ms long`);
+  assert.ok(them[0] >= 90 && them[0] < 500, `they start at ${them[0]} ms`);
+  assert.ok(us[0] === 0 && us[1] >= 190 && us[1] < 600, `we stop at ${us[1]} ms`);
+  assert.deepEqual(played, [8000, 8000, 'clear']); // the call itself hears no difference
+  assert.equal(fs.statSync(`${TAPES}/abcdefghijkl_you.wav`).mode & 0o077, 0);
+});

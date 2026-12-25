@@ -60,9 +60,19 @@ Set `PUBLIC_HOST` to the public HTTPS host and configure `STREAM_KEY`, `OPERATOR
 
 On Vobiz, `node scripts/vobiz.js` shows the incoming call route. The `attach` and `restore` arguments change and restore it. Collaborators signed in with the GitHub CLI and configured in `TESTERS` can use `npm run test-call -- "men's slippers" "Koramangala, Bengaluru"` to ring their own registered phone.
 
+### Learn from past calls
+
+A team member with a code can ask their AI assistant to review earlier calls. Connect it once, and keep the code out of the chat:
+
+```sh
+claude mcp add --transport http save-some-cash https://save-some-cash.13-207-128-220.sslip.io/mcp --header "Authorization: Bearer YOUR_CODE"
+```
+
+Then say: "Read my last 5 test calls and tell me what to improve." It uses `list_calls` and `get_conversation`, which include reply times and a link to each test's recording. The same list, with a player, is at `/calls`. To be recorded in the browser, open the site with `#team` at the end of the address and enter the code first. A code goes in the server's `TESTERS` as `github-name:code:mobile`.
+
 ### API and deployment
 
-See [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the [OpenAPI description](https://save-some-cash.13-207-128-220.sslip.io/openapi.json). The MCP endpoint is `/mcp`. The JSON endpoint is `POST /api/v1/<tool>`. Use `find_shops`, `call_shops`, `get_search` and `get_conversation`. Calling requires authorization.
+See [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the [OpenAPI description](https://save-some-cash.13-207-128-220.sslip.io/openapi.json). The MCP endpoint is `/mcp`. The JSON endpoint is `POST /api/v1/<tool>`. Use `find_shops`, `call_shops`, `get_search`, `get_conversation` and `list_calls`. Calling and `list_calls` require authorization.
 
 [Server setup](deploy/setup.sh) installs the app on Ubuntu. The [updater](deploy/update.sh) checks main every minute. It tests a candidate before switching versions and waits while a call or search is active.
 
@@ -72,7 +82,7 @@ See [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the
 - The default allowance is 20 calls per 24 hours across the site, API and MCP, including callbacks. Up to three shops can be queued or ringing. The default number of simultaneous phone calls is one on Vobiz and two on VoiceLink.
 - Browser practice defaults to eight sessions per visitor and 40 total per day. The default search allowance is 200 per day across visitors. Calls have a four-minute limit. Registered testers have separate access for their own phones.
 - The caller identifies itself as an AI assistant when asked. It must use actual competing quotes and ask again if a price is unclear. Check the transcript before relying on a quote.
-- The app streams call audio without saving recordings. It stores search details and transcripts on the server. An hourly cleanup removes search files older than seven days. Avoid entering payment details or personal contact information in the notes.
+- Calls with shops and visitors' browser conversations are never recorded. Only tests the team starts, in the browser with a code or on their own phones, are recorded, in [recording.js](server/recording.js). Search details and transcripts are stored on the server, and the team reads them to improve the caller. An hourly cleanup removes all of it after seven days. Avoid entering payment details or personal contact information in the notes.
 
 ## Current status
 

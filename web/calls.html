@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg">
+<title>Past calls | Save Some Cash</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700&family=Baloo+2:wght@600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><a class="logo" href="/">Save Some Cash</a><nav><a href="/">Find shops</a></nav></header>
+<main class="doc">
+  <h1>Past calls</h1>
+  <p>For the team: the last 7 days, newest first. Test calls you start with your code are recorded.</p>
+  <form id="open" class="teamform">
+    <label class="wide">Your code <input id="code" type="password" autocomplete="off" required></label>
+    <button class="main">Show calls</button>
+  </form>
+  <p id="error" class="error" role="alert" hidden></p>
+  <div id="calls" aria-live="polite"></div>
+</main>
+<script type="module" src="/calls.js"></script>
+</body>
+</html>
