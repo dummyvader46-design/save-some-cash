@@ -85,3 +85,11 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 #dictate[aria-pressed=true]{color:var(--red)}
 @media(max-width:900px){.brief{grid-template-columns:repeat(3,minmax(0,1fr))}.brief>div{grid-column:1/-1}}
 @media(max-width:520px){.brief{grid-template-columns:1fr 1fr}.brief>label:last-of-type{grid-column:1/-1}}
+.shop.selectable{grid-template-columns:30px minmax(0,1fr) auto;column-gap:8px}
+.shop.selectable .sub{grid-column:2/-1}
+.shop .pick{grid-column:1;grid-row:1/4;width:21px;height:21px;margin:0;align-self:start;margin-top:4px;accent-color:var(--green);cursor:pointer}
+.shop .pick:disabled{cursor:default}
+.shop.picked{background:var(--mint);box-shadow:inset 3px 0 var(--green)}
+#selection{position:sticky;top:0;z-index:2;background:var(--wash);display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px;border-radius:var(--r);font-size:15px}
+#count{flex:1;font-weight:600;white-space:nowrap}
+#callpicked{padding:0 13px;font-size:16px}

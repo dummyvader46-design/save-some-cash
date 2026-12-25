@@ -12,10 +12,12 @@ Save Some Cash helps shoppers in India compare online prices with quotes from ne
 2. Enter an area or pincode, use your location or pick a spot on the map. Choose 2, 5 or 10 km and a call language. Browser practice only needs a product.
 3. Type or **Dictate** what matters. You have 600 characters. For example, “Any UK size from 8 to 12 works” or “Ask about both automatic and semi-automatic machines.” Stop dictation and edit the text before searching. Dictation uses browser speech recognition where available. The browser may send audio to its speech service.
 4. Enter any firm minimum and maximum in whole rupees. **Alert me below** flags a matching, in-stock quote strictly below that amount on the dashboard. Use these fields for price rules. Use the notes for product details and preferences. If you change the instructions after searching, run **Find shops** again before calling.
-5. Choose **Find shops** to see nearby stores. An operator code is required to ring them. The caller checks the store name, asks about the requirements and negotiates using available quotes. It may call the runner-up back to ask for a better price.
+5. Choose **Find shops** to see nearby stores. Tick up to three shops across pages and choose **Call selected**. Review the names before confirming. **Clear** resets the selection. You can also call one shop directly or use the suggested batch. An operator code is required to ring them. The caller checks the store name, asks about the requirements and negotiates using available quotes. It may call the runner-up back to ask for a better price.
 6. Review the transcript, final price, bill and warranty details. Quotes outside the limits or with unconfirmed specifications stay out of the best-price comparison. The buyer decides whether to order. The app does not pay or book purchases.
 
 A shop returning a recent call can continue the conversation. Other incoming callers hear a short message.
+
+![Two sample shops selected for a call](docs/shops.png)
 
 ## Languages
 

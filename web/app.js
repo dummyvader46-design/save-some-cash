@@ -156,6 +156,7 @@ async function readProduct() {
 }
 function follow(h) {
   events?.close();
+  picked.clear();
   open = null; page = 0;
   show(h);
   $('result').hidden = false;
@@ -200,6 +201,41 @@ function detail(s) {
 const AT_ONCE = 3; // the server holds everyone to this too
 const toCall = h => h.shops.filter(s => !s.practice && s.phone && s.fits !== false && ['ready', 'no answer', 'skipped'].includes(s.state));
 const away = (text, href) => Object.assign(el('a', '', text), { href, onclick: e => e.stopPropagation(), ...(href.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' }) });
+const picked = new Set();
+const selectable = s => !s.practice && s.phone && !BUSY.includes(s.state);
+let sending = false;
+
+function updateSelection() {
+  const full = picked.size >= AT_ONCE;
+  $('selection').hidden = !picked.size;
+  $('count').textContent = `${picked.size} of ${AT_ONCE} selected`;
+  $('callpicked').disabled = sending || !status.phone || !picked.size;
+  $('callall').hidden = !!picked.size;
+  for (const box of $('shops').querySelectorAll('.pick')) {
+    box.checked = picked.has(box.value);
+    box.disabled = !status.phone || sending || (full && !box.checked);
+    box.closest('.shop').classList.toggle('picked', box.checked);
+  }
+}
+
+$('clearshops').onclick = () => {
+  picked.clear();
+  updateSelection();
+};
+$('callpicked').onclick = async () => {
+  const current = hunt;
+  const ids = [...picked];
+  const names = ids.map(id => current.shops.find(s => s.id === id).name);
+  if (!confirm('Call these shops now?\n\n' + names.join('\n'))) return;
+  sending = true;
+  updateSelection();
+  try {
+    if (await ringShops(ids) && current.id === hunt.id) picked.clear();
+  } finally {
+    sending = false;
+    updateSelection();
+  }
+};
 const nice = n => n.replace(/^(\+91)(\d{5})(\d{5})$/, '$1 $2 $3');
 function shopRow(s, win) {
   const row = el('div', `shop${s.id === open ? ' open' : ''}${win ? ' win' : ''}`);
@@ -209,6 +245,20 @@ function shopRow(s, win) {
   if (s.result?.final_price && s.assessment) sub.append(' · ', el('span', '', s.assessment));
   row.append(el('strong', '', s.name), el('span', 'price', s.result?.final_price ? inr(s.result.final_price) : ''), sub);
   if (!s.practice) {
+    if (selectable(s)) {
+      const box = el('input', 'pick');
+      box.type = 'checkbox';
+      box.value = s.id;
+      box.setAttribute('aria-label', 'Select ' + s.name);
+      box.onclick = e => e.stopPropagation();
+      box.onchange = () => {
+        if (box.checked && picked.size < AT_ONCE) picked.add(s.id);
+        else picked.delete(s.id);
+        updateSelection();
+      };
+      row.prepend(box);
+      row.classList.add('selectable');
+    }
     const links = el('span', 'links');
     if (s.phone) links.append(away(nice(s.phone), `tel:${s.phone}`));
     if (/^https?:/.test(s.website)) links.append(away('Website', s.website));
@@ -246,6 +296,9 @@ function show(h) {
   page = Math.min(page, pages - 1);
   const shown = [...h.shops.filter(s => s.practice), ...list.slice(page * PER_PAGE, (page + 1) * PER_PAGE)];
   $('shops').replaceChildren(...shown.map(s => shopRow(s, b?.shopId === s.id)));
+  const available = new Set(list.filter(selectable).map(s => s.id));
+  for (const id of picked) if (!available.has(id)) picked.delete(id);
+  updateSelection();
   $('pages').hidden = pages < 2;
   $('pages').replaceChildren(...Array.from({ length: pages }, (_, i) => {
     const p = el('button', i === page ? 'on' : '', i + 1);
@@ -262,7 +315,7 @@ function show(h) {
   $('callall').textContent = h.state === 'calling' ? 'Calling…' : rest.length > 1 ? `Call ${rest.length} shops` : 'Call';
   const unlikely = callable.filter(s => s.fits === false).length;
   $('callnote').textContent = !status.phone ? 'The phone line is not connected yet, so the Call buttons are off. You can still ring a shop yourself.'
-    : `${status.test ? 'Test mode: every call rings the test phone, not the shop.' : `These are real calls to real shops, up to ${AT_ONCE} at a time.`}${unlikely ? ` That button skips ${unlikely} that may not sell this.` : ''}`;
+    : `${status.test ? 'Test mode: every call rings the test phone, not the shop.' : `These are real calls to real shops, up to ${AT_ONCE} at a time.`}${unlikely ? ` The suggested batch skips ${unlikely} that may not sell this.` : ''}`;
   drawShops(h);
   drawLines();
   if (found && h.shops.length) $('callbar').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -281,6 +334,7 @@ async function ringShops(shopIds) {
   if (!$('code').value) { $('code').focus(); return fail(new Error('Enter the operator code first. Calls ring real shops.')); }
   try {
     await api(`/api/hunts/${hunt.id}/call`, { preferences: purchase(), shopIds, code: $('code').value, name: $('name').value });
+    return true;
   } catch (e) { fail(e); $('error').scrollIntoView({ block: 'center' }); }
 }
 $('callall').onclick = () => {
