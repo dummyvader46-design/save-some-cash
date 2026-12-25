@@ -193,6 +193,8 @@ test('a collaborator starts a call from GitHub with no code of their own, and on
   await settled('h', 'no answer');
   assert.equal(V.dialled.at(-1).to, '+919000000084');
   assert.equal((await post('/api/tester', { token })).status, 403); // the same note again
+  const talk = key => post('/api/practice', { product: { title: 'Fan', name: 'Fan' } }, key).then(r => r.status);
+  assert.deepEqual([await talk(), await talk(code)], [429, 200]); // and no visitor's limit stops them
   const n = V.dialled.length, other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
   const bad = [undefined, '', 'a.b.c', note({}, other), note({}, pair.privateKey, { alg: 'none', kid: 'k1' }), ...[{ actor: 'stranger' }, { repository: 'someone/else' }, { workflow_ref: `${REPO}/.github/workflows/other.yml@refs/heads/main` }, { workflow_ref: `${REPO}/.github/workflows/test-call.yml@refs/heads/x` }, { event_name: 'pull_request' }, { aud: 'https://other.test' }, { iss: 'https://evil.test' }, { exp: 1 }, { run_attempt: '2' }, { jti: undefined }].map(m => note(m))];
   for (const token of bad) assert.equal((await post('/api/tester', { token })).status, 403);
