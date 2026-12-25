@@ -86,10 +86,23 @@ export const view = h => ({
   id: h.id, product: h.product, place: h.place, radiusKm: h.radiusKm, lang: h.lang, state: h.state, message: h.message, best: best(h),
   shops: h.shops,
 });
+// saved at most every half second, whole or not at all: overlapping writes would garble the file
+const saving = new Set();
 const changed = h => {
   h.emit('change');
-  const { _events, _eventsCount, _maxListeners, domain, ...plain } = h;
-  fs.writeFile(path.join(DIR, h.id + '.json'), JSON.stringify(plain), { mode: 0o600 }, () => {});
+  if (saving.has(h)) return;
+  saving.add(h);
+  setTimeout(() => {
+    saving.delete(h);
+    const { _events, _eventsCount, _maxListeners, domain, ...plain } = h;
+    const file = path.join(DIR, h.id + '.json');
+    try {
+      fs.writeFileSync(file + '.new', JSON.stringify(plain), { mode: 0o600 });
+      fs.renameSync(file + '.new', file);
+    } catch (e) {
+      log('saving:', e.message);
+    }
+  }, 500);
 };
 const priced = h => h.shops.filter(s => s.result?.final_price && s.result.in_stock !== 'no').sort((a, b) => a.result.final_price - b.result.final_price);
 function best(h) {
