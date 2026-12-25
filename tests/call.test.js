@@ -155,3 +155,24 @@ test('presses the right key in a menu, stays quiet in the queue, greets the pers
   c.call.end('test');
   S.who = null;
 });
+test('a voice that streams over HTTP: phone-format sound, every language, and its name kept out of errors', async () => {
+  const { config } = await import('../server/config.js');
+  const { Voice } = await import('../server/voice/tts.js');
+  const { LANGS } = await import('../server/languages.js');
+  config.streamVoice = 'some-voice';
+  try {
+    for (const lang of Object.keys(LANGS)) {
+      let n = 0;
+      await new Voice().say('ok', lang, b => (n += b.length));
+      const sent = S.streamed.at(-1);
+      assert.equal(n, 1600);
+      assert.ok(sent.speaker, lang);
+      assert.deepEqual([sent.model, sent.language_code, sent.speech_sample_rate, sent.output_audio_codec], ['some-voice', lang, 8000, 'mulaw']);
+    }
+    S.streamFails = true;
+    await assert.rejects(new Voice().say('ok', 'hi-IN', () => {}), e => /voice 400/.test(e.message) && !e.message.includes('some-voice'));
+  } finally {
+    config.streamVoice = '';
+    S.streamFails = false;
+  }
+});

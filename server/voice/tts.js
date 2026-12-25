@@ -30,6 +30,31 @@ async function googleSay(text, lang, push, signal) {
   });
 }
 
+const MORE = { 'bn-IN': 'arnab_bn_conversation', 'gu-IN': 'bhavik_gu_conversation', 'ml-IN': 'sreejith_ml_customer', 'pa-IN': 'anand_pa_conversation' };
+// A Sarvam voice that streams over plain HTTP: one request per sentence, raw phone-format audio back.
+async function streamSay(text, lang, push, signal) {
+  const slow = new AbortController();
+  const timer = setTimeout(() => slow.abort(new Error('voice: no audio in 8 s')), 8000);
+  try {
+    const r = await fetch(`${config.sarvamHttp}/text-to-speech/stream`, {
+      method: 'POST',
+      signal: AbortSignal.any([slow.signal, ...(signal ? [signal] : [])]),
+      headers: { 'api-subscription-key': config.sarvamKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ text, language_code: lang, model: config.streamVoice, speaker: SPEAKERS[lang] || MORE[lang], speech_sample_rate: 8000, output_audio_codec: 'mulaw' }),
+    });
+    if (!r.ok) throw new Error(`voice ${r.status}: ${(await r.text()).replaceAll(config.streamVoice, 'the voice').slice(0, 160)}`);
+    for await (const b of r.body) {
+      clearTimeout(timer);
+      if (signal?.aborted) return;
+      push(Buffer.from(b));
+    }
+  } catch (e) {
+    if (!signal?.aborted) throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // One Voice per call. Sarvam: sockets stay open between sentences, each says one sentence at a time.
 export class Voice {
   constructor() {
@@ -37,7 +62,7 @@ export class Voice {
     this.all = new Set();
   }
   warm(lang) {
-    if (config.tts !== 'google') for (let i = 0; i < 2; i++) this.open(lang).then(ws => this.release(lang, ws), () => {});
+    if (config.tts !== 'google' && !config.streamVoice) for (let i = 0; i < 2; i++) this.open(lang).then(ws => this.release(lang, ws), () => {});
   }
   open(lang) {
     return new Promise((resolve, reject) => {
@@ -63,6 +88,7 @@ export class Voice {
   async say(text, lang, push, signal) {
     if (signal?.aborted) return;
     if (config.tts === 'google') return googleSay(text, lang, push, signal);
+    if (config.streamVoice) return streamSay(text, lang, push, signal);
     const ws = (this.idle.get(lang) || []).shift() || (await this.open(lang));
     return new Promise((resolve, reject) => {
       const finish = (fn, x, keep) => {
@@ -101,7 +127,7 @@ export class Voice {
 // fixed lines (greeting, "hello?") are made once and kept, so they play with no wait
 const kept = new Map();
 export function keep(text, lang) {
-  const k = `${config.tts}|${lang}|${text}`;
+  const k = `${config.tts}|${config.streamVoice}|${lang}|${text}`;
   if (!kept.has(k)) {
     if (kept.size > 400) kept.delete(kept.keys().next().value);
     const v = new Voice();

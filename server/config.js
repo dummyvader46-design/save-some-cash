@@ -21,6 +21,7 @@ export const config = {
   judgeModel: 'sarvam-prism',
   sttModel: 'saaras:v4',
   tts: E.TTS_PROVIDER || 'sarvam',
+  streamVoice: E.SARVAM_VOICE_MODEL || '', // a Sarvam voice that streams over HTTP; empty = Bulbul over a socket
   googleTtsKey: E.GOOGLE_TTS_KEY || '',
   googleVoice: E.GOOGLE_VOICE || 'Chirp3-HD-Fenrir',
   voicelink: { token: E.VOICELINK_API_TOKEN || '', from: E.VOICELINK_NUMBER || '', base: (E.VOICELINK_API_URL || 'https://app.voicelink.co.in/api').replace(/\/$/, '') },
