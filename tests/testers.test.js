@@ -3,6 +3,7 @@ import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import { WebSocket } from 'ws';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { until, wait } from './fakes.js';
@@ -49,16 +50,26 @@ test('a wrong code rings nobody, and a test call is never made with the key that
   await wait(50);
   assert.equal(V.dialled.length, n);
 });
-test('TEST_PHONE and closing time do not hold testers back; the daily limit does', async () => {
+test('TEST_PHONE and closing time do not hold testers back, nor do the limits visitors have', async () => {
   V.onDial = () => 'busy';
   Object.assign(config, { testPhone: '+919000000077', callHours: '00:00-00:00' });
   await testCall(ASHA, 'h');
   await settled('h', 'no answer');
   assert.equal(V.dialled.at(-1).to, '+919000000081');
-  Object.assign(config, { testPhone: '', callHours: '00:00-24:00', dailyCallCap: 1 });
+  Object.assign(config, { testPhone: '', callHours: '00:00-24:00', dailyCallCap: 0 });
+  const n = V.dialled.length;
   await testCall(ASHA, 'h');
+  await until(() => V.dialled.length === n + 1);
+  await settled('h', 'no answer');
+  await call('h'); // a real shop: the day is used up
   await settled('h', 'skipped');
   config.dailyCallCap = 30;
+  const four = { search_id: HUNT, shop_ids: ['d', 'f', 'g', 'h'] };
+  const r = await v1('call_shops', four, 'open');
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /Up to 3 shops at a time/);
+  assert.equal((await post(`/api/hunts/${HUNT}/call`, { shopIds: four.shop_ids, code: 'open' })).status, 400);
+  assert.equal(V.dialled.length, n + 1);
 });
 test('two testers never mix: the calls wait in turn, and each rings back into their own', async () => {
   V.onDial = () => 'answer';
@@ -130,9 +141,25 @@ test('npm run test-call: finds shops, rings the tester, prints the talk, and nee
   const { stdout } = await going;
   assert.equal(V.dialled.at(-1).to, '+919000000082');
   assert.match(stdout, /Pick up as the shopkeeper of "Shop g"[\s\S]*You: 51,000[\s\S]*Best price: ₹51,000/);
-  assert.ok(seen.every(([url, key]) => !key || url.endsWith('call_shops'))); // the code goes only where it is needed
+  assert.ok(seen.every(([, key]) => key === `Bearer ${VIK}`)); // so no visitor's limit stops them
   const n = V.dialled.length;
   await assert.rejects(run({ TEST_CODE: 'open' }), /cannot make a test call/); // even with the operator's code
   assert.equal(V.dialled.length, n);
   front.close();
+});
+test('a visitor has a share of the free tries; a tester has no limit', async () => {
+  const start = key => post('/api/practice', { product: { title: 'Fan', name: 'Fan' } }, key), talks = config.talksEach;
+  const mine = await (await start(ASHA)).json(), theirs = await (await start()).json();
+  config.talksEach = 0;
+  const opens = id => new Promise(done => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/practice?hunt=${id}`, { origin: base });
+    ws.on('open', () => (ws.close(), done(true))).on('error', () => done(false));
+  });
+  assert.equal(await opens(theirs.id), false);
+  assert.equal(await opens(mine.id), true);
+  config.talksEach = talks;
+  for (let i = 0; i < 11; i++) await start();
+  assert.equal((await start()).status, 429);
+  assert.equal((await start('wrong')).status, 429);
+  assert.equal((await start(ASHA)).status, 200);
 });

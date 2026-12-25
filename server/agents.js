@@ -35,8 +35,8 @@ export const TOOLS = [
   },
   {
     name: 'call_shops', title: 'Ring shops and bargain',
-    description: 'Phones real shops and bargains for the product, two at a time, then rings the runner-up back with the best price. This disturbs real people, so show the user the shops and get their yes first. Needs an access key. With a tester\'s key it rings only that tester\'s own phone, one shop per request. Returns at once; follow it with get_search.',
-    inputSchema: { type: 'object', required: ['search_id', 'shop_ids'], properties: { search_id, shop_ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 30, description: 'shop_id values from the search: one shop, a few, or all of them' }, test: { type: 'boolean', description: 'true: refuse unless the key is a tester\'s, so no real shop can ring' } } },
+    description: `Phones up to ${config.shopsAtOnce} real shops and bargains for the product, then rings the runner-up back with the best price. This disturbs real people, so show the user the shops and get their yes first. Needs an access key. With a tester's key it rings only that tester's own phone, one shop per request. Returns at once; follow it with get_search.`,
+    inputSchema: { type: 'object', required: ['search_id', 'shop_ids'], properties: { search_id, shop_ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: config.shopsAtOnce, description: `shop_id values from the search, up to ${config.shopsAtOnce} at a time` }, test: { type: 'boolean', description: 'true: refuse unless the key is a tester\'s, so no real shop can ring' } } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   },
   {
@@ -76,7 +76,7 @@ export function agentTools({ limit, ceiling, cleanProduct, caller, started }) {
       const found = await lookUpProduct(String(a.product || ''));
       const product = cleanProduct({ ...found, onlinePrice: a.online_price || found.onlinePrice });
       const lang = Object.keys(LANGS).find(k => LANGS[k].name.toLowerCase() === String(a.language || '').toLowerCase());
-      ceiling('search', config.dailySearches);
+      ceiling(req, 'search', config.dailySearches);
       const h = await createHunt({ product, area, at: null, radiusKm: a.radius_km, lang });
       await settled(h, 25);
       return summary(h);

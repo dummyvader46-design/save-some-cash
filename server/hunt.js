@@ -206,14 +206,16 @@ export function run(h, shop, transport, f, onDone) {
 // ---- real phone calls ----
 const ist = () => new Date(Date.now() + 5.5 * 36e5);
 // calls with shops, both ways. People who ring us and are not a shop we called are counted apart: they must not use up the day
-const todaysCalls = (strangers = false) => ledger.calls.filter(c => Date.now() - c.at < 864e5 && !!c.stranger === strangers);
-export function mayCall(number, test = !!config.testPhone, now = ist()) {
+// testers ring only themselves, as often as they like: theirs don't count either
+const byTester = c => !!c.by?.startsWith('tester:');
+const todaysCalls = (strangers = false) => ledger.calls.filter(c => Date.now() - c.at < 864e5 && !!c.stranger === strangers && !byTester(c));
+export function mayCall(number, test = !!config.testPhone, now = ist(), tester = false) {
   const [from, to] = config.callHours.split('-').map(t => t.split(':').reduce((h, m) => h * 60 + +m, 0));
   const min = now.getUTCHours() * 60 + now.getUTCMinutes();
   if (!test && (min < from || min >= to)) return `Shops are only rung between ${config.callHours.replace('-', ' and ')} IST.`;
   if (!test && ledger.never.includes(number)) return 'This shop asked not to be called.';
   const today = todaysCalls();
-  if (today.length >= config.dailyCallCap) return "Today's call limit is used up.";
+  if (!tester && today.length >= config.dailyCallCap) return "Today's call limit is used up.";
   if (!test && today.filter(c => c.to === number && !c.in && !isTest(c.by)).length >= 2) return 'This shop was already rung twice today.';
   return '';
 }
@@ -247,7 +249,7 @@ async function ring(h, shop, extra, tester) {
 }
 function place(h, shop, extra, tester) {
   return new Promise(async done => {
-    const by = tester ? 'tester:' + tester.name : usual(), why = mayCall(shop.phone, isTest(by));
+    const by = tester ? 'tester:' + tester.name : usual(), why = mayCall(shop.phone, isTest(by), ist(), !!tester);
     if (why) return Object.assign(shop, { state: 'skipped', skipped: why }), changed(h), done();
     if ((shop.by || 'shop') !== by) Object.assign(shop, { result: null, lines: [], lang: undefined });
     shop.by = by;
@@ -289,7 +291,7 @@ export function incoming(from, uuid) {
   const h = c && getHunt(c.hunt), shop = h && h.shops.find(s => s.id === c.shop && (s.by || 'shop') === c.by); // still about their call, not a later one to someone else
   const crossing = shop && [...waiting].find(([, w]) => w.shop === shop)?.[0]; // we are ringing them this very moment
   if (!crossing && (used >= config.callsAtOnce || (shop && ['talking', 'reading'].includes(shop.state)))) return { refuse: 'busy' };
-  if (!shop || (!isTest(c.by) && ledger.never.includes(shop.phone)) || todaysCalls().length >= config.dailyCallCap) {
+  if (!shop || (!isTest(c.by) && ledger.never.includes(shop.phone)) || (!byTester(c) && todaysCalls().length >= config.dailyCallCap)) {
     if (todaysCalls(true).length >= config.dailyCallCap) return { refuse: 'rejected' };
     ledger.calls.push({ at: Date.now(), stranger: true });
     saveLedger();
@@ -310,14 +312,20 @@ export function incoming(from, uuid) {
 // One shop or many. Shops picked while others are being rung join the queue. Two lines at a time; one when they all ring the same
 // test phone. Only a round of several shops ends with ringing the runner-up back.
 const rounds = new WeakMap();
+const inHand = new Set(); // shops picked for real and not finished with, whole site
 // A tester's call rings their own phone: one shop, nobody rung back.
 export async function callShops(h, shopIds, tester) {
   if (!phoneReady()) throw new Error('The phone line is not connected on this server yet.');
   if (!['found', 'calling', 'finished'].includes(h.state)) throw new Error('This search is not ready for calls.');
-  const list = h.shops.filter(s => s.phone && shopIds.includes(s.id) && !BUSY.includes(s.state)).slice(0, 30);
+  const list = h.shops.filter(s => s.phone && shopIds.includes(s.id) && !BUSY.includes(s.state));
   if (!list.length) throw new Error('Pick at least one shop with a phone number.');
   if (tester && list.length > 1) throw new Error('A test call is for one shop at a time. Pick one.');
   if (tester && (list[0].by === 'shop' || (list[0].result && !list[0].by))) throw new Error('This shop was already rung for real. Test with another one.');
+  if (!tester) {
+    for (const s of inHand) if (!BUSY.includes(s.state)) inHand.delete(s);
+    if (inHand.size + list.length > config.shopsAtOnce) throw new Error(`Up to ${config.shopsAtOnce} shops at a time. Pick fewer, or wait for the calls going on now.`);
+    for (const s of list) inHand.add(s);
+  }
   for (const s of list) Object.assign(s, { state: 'queued', skipped: undefined });
   Object.assign(h, { state: 'calling', message: '' });
   const going = rounds.get(h);
@@ -343,6 +351,7 @@ export async function callShops(h, shopIds, tester) {
     h.message = `Ringing ${second.name} back with the best price`;
     changed(h);
     round.ringing++;
+    inHand.add(second);
     await ring(h, second, { rival: { price: first.result.final_price }, again: true, earlierQuote: second.result.final_price });
     round.ringing--;
     h.message = '';

@@ -3,8 +3,12 @@ const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
 let status = {}, product = null, hunt = null, open = null, events = null, page = 0;
 
+const TEAM = location.hash === '#team'; // our own people type their code here, and the visitors' limits don't apply to them
+if (TEAM) $('form').after($('codebox'));
+
 async function api(path, data) {
-  const r = await fetch(path, data ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : {});
+  const code = TEAM && $('code').value.trim();
+  const r = await fetch(path, data ? { method: 'POST', headers: { 'content-type': 'application/json', ...(code && { authorization: `Bearer ${code}` }) }, body: JSON.stringify(data) } : {});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Something went wrong. Try again.');
   return j;
@@ -192,6 +196,7 @@ function detail(s) {
   if (r.warranty) bits.push('warranty');
   return [bits.filter(Boolean).join(', '), r.note].filter(Boolean).join('. ');
 }
+const AT_ONCE = 3; // the server holds everyone to this too
 const toCall = h => h.shops.filter(s => !s.practice && s.phone && s.fits !== false && ['ready', 'no answer', 'skipped'].includes(s.state));
 const away = (text, href) => Object.assign(el('a', '', text), { href, onclick: e => e.stopPropagation(), ...(href.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' }) });
 const nice = n => n.replace(/^(\+91)(\d{5})(\d{5})$/, '$1 $2 $3');
@@ -245,15 +250,15 @@ function show(h) {
     p.onclick = () => { page = i; show(hunt); $('callbar').scrollIntoView({ block: 'nearest' }); };
     return p;
   }));
-  const callable = list.filter(s => s.phone), rest = toCall(h);
+  const callable = list.filter(s => s.phone), rest = toCall(h).slice(0, AT_ONCE);
   $('callbar').hidden = !callable.length;
   $('found').textContent = `${list.length} shops, ${callable.length} with a phone number`;
-  $('codebox').hidden = !status.phone;
-  $('callall').disabled = !status.phone || !rest.length;
-  $('callall').textContent = h.state === 'calling' && !rest.length ? 'Calling…' : `Call all ${rest.length || ''}`.trim();
+  $('codebox').hidden = !status.phone && !TEAM;
+  $('callall').disabled = !status.phone || !rest.length || h.state === 'calling';
+  $('callall').textContent = h.state === 'calling' ? 'Calling…' : rest.length > 1 ? `Call ${rest.length} shops` : 'Call';
   const unlikely = callable.filter(s => s.fits === false).length;
   $('callnote').textContent = !status.phone ? 'The phone line is not connected yet, so the Call buttons are off. You can still ring a shop yourself.'
-    : `${status.test ? 'Test mode: every call rings the test phone, not the shop.' : 'These are real calls to real shops.'}${unlikely ? ` Call all skips ${unlikely} that may not sell this.` : ''}`;
+    : `${status.test ? 'Test mode: every call rings the test phone, not the shop.' : `These are real calls to real shops, up to ${AT_ONCE} at a time.`}${unlikely ? ` That button skips ${unlikely} that may not sell this.` : ''}`;
   drawShops(h);
   drawLines();
   if (found && h.shops.length) $('callbar').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -275,7 +280,7 @@ async function ringShops(shopIds) {
   } catch (e) { fail(e); $('error').scrollIntoView({ block: 'center' }); }
 }
 $('callall').onclick = () => {
-  const ids = toCall(hunt).map(s => s.id);
+  const ids = toCall(hunt).slice(0, AT_ONCE).map(s => s.id);
   if (confirm(`Call ${ids.length} shop${ids.length === 1 ? '' : 's'} now?`)) ringShops(ids);
 };
 
@@ -316,6 +321,11 @@ async function talk() {
   $('micnote').textContent = "You're the shopkeeper. Say hello.";
   open = 'you';
   hangUp = () => { hangUp = () => {}; ws.close(); mic.getTracks().forEach(t => t.stop()); ctx.close(); $('mic').hidden = true; };
-  ws.onclose = () => hangUp();
+  let began = false;
+  ws.onopen = () => (began = true);
+  ws.onclose = () => {
+    hangUp();
+    if (!began) fail(new Error('No free conversations right now. You may have used yours for today, or the line is busy. Try again later.'));
+  };
   $('talk').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }

@@ -42,8 +42,10 @@ export const config = {
   operatorCode: E.OPERATOR_CODE || '',
   testPhone: E.TEST_PHONE || '',
   testers: readTesters(E.TESTERS || ''), // their codes ring their own phone, never a shop
-  dailyCallCap: +(E.DAILY_CALL_CAP || 30),
+  dailyCallCap: +(E.DAILY_CALL_CAP || 20), // website, API and MCP together; testers' own calls don't count
+  shopsAtOnce: +(E.SHOPS_AT_ONCE || 3), // being rung or waiting their turn, whole site
   dailyTalks: +(E.DAILY_TALKS || 40), // browser conversations, all visitors together
+  talksEach: +(E.TALKS_EACH || 8), // of those, for one visitor a day
   dailySearches: +(E.DAILY_SEARCHES || 200),
   callHours: E.CALL_HOURS || '10:30-20:30',
   storeSource: E.STORE_SOURCE || 'browser',

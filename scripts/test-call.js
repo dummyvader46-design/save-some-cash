@@ -12,7 +12,7 @@ if (!code) stop('Put your code in .env first, as TEST_CODE=...');
 if (!/^https:|^http:\/\/(localhost|127\.0\.0\.1)[:/]?/.test(site)) stop('SITE_URL must start with https://, so nobody can read your code on the way.');
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
-async function ask(tool, args, key) {
+async function ask(tool, args, key = code) {
   const r = await fetch(`${site}/api/v1/${tool}`, { method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'content-type': 'application/json', ...(key && { authorization: `Bearer ${key}` }) }, body: JSON.stringify(args) })
     .catch(() => stop(`Could not reach ${site}`));
   const j = await r.json().catch(() => ({}));

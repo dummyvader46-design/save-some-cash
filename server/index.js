@@ -21,13 +21,17 @@ const HEADERS = {
 // behind our own reverse proxy the visitor is the last address it added; a visitor can't fake that one
 const ip = req => String(req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
 const hits = new Map();
+// a tester's or the operator's code, sent along: the limits are for visitors, not for us
+const ours = req => !!caller(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+const ourHunts = new WeakSet(); // a browser can't send the code with a socket, so the search remembers
 function limit(req, what, max, ms = 36e5) {
+  if (ours(req)) return;
   const k = `${what}|${ip(req)}`, now = Date.now();
   const a = (hits.get(k) || []).filter(t => now - t < ms);
   if (a.length >= max) throw Object.assign(new Error('That is a lot of tries. Give it a while and try again.'), { status: 429 });
   hits.set(k, [...a, now]);
 }
-setInterval(() => hits.forEach((a, k) => a.at(-1) < Date.now() - 36e5 && hits.delete(k)), 6e5).unref();
+setInterval(() => hits.forEach((a, k) => a.at(-1) < Date.now() - 864e5 && hits.delete(k)), 6e5).unref();
 // a ceiling for the whole site, so a public link can't run up the bill
 // kept on disk: a restart or a deploy must not hand out the day's tries again
 const TODAY = path.join(config.dataDir, 'today.json');
@@ -38,7 +42,8 @@ const today = (() => {
     return {};
   }
 })();
-function ceiling(what, max) {
+function ceiling(req, what, max) {
+  if (ours(req)) return;
   const day = new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
   if (today[what]?.day !== day) today[what] = { day, n: 0 };
   if (today[what].n >= max) throw Object.assign(new Error("Today's free tries are used up. Come back tomorrow."), { status: 429 });
@@ -82,13 +87,13 @@ const routes = {
     if (!String(b.area || '').trim()) throw new Error('Tell us your area');
     const area = String(b.area).slice(0, 120);
     const at = inIndia(b.at) ? { label: area, lat: b.at.lat, lng: b.at.lng, state: String(b.at.state || '') } : null; // picked from the list or the map
-    ceiling('search', config.dailySearches);
-    return view(await createHunt({ product, area, at, radiusKm: b.radiusKm, lang: b.lang }));
+    ceiling(req, 'search', config.dailySearches);
+    return mark(req, await createHunt({ product, area, at, radiusKm: b.radiusKm, lang: b.lang }));
   },
   'POST /api/practice': async req => {
     limit(req, 'practice', 12);
     const b = await body(req);
-    return view(practiceHunt(cleanProduct(b.product), b.lang));
+    return mark(req, practiceHunt(cleanProduct(b.product), b.lang));
   },
   'POST /api/hunts/:id/call': async (req, i) => {
     limit(req, 'call', 60);
@@ -102,6 +107,7 @@ const routes = {
 };
 // a refusal comes at once and is shown; the calls themselves take minutes
 const started = calls => (calls.catch(e => log('calls:', e.message)), Promise.race([calls, new Promise(r => setTimeout(r, 100))]));
+const mark = (req, h) => (ours(req) && ourHunts.add(h), view(h));
 const withLangs = p => ({ ...p, langs: languagesFor(p.state) });
 function cleanProduct(p = {}) {
   const clean = (s, n) => String(s || '').replace(/[\p{C}\s<>{}[\]]+/gu, ' ').trim().slice(0, n); // it goes into the agent's instructions: one plain line
@@ -186,14 +192,13 @@ server.on('upgrade', (req, socket, head) => {
     let from;
     try {
       from = new URL(req.headers.origin).host;
-      limit(req, 'talk', 10);
     } catch {
       return refuse('403 Forbidden');
     }
     if (from !== req.headers.host || !h || !voiceReady()) return refuse('403 Forbidden');
     if (live >= 6 || h.practising) return refuse('503 Busy');
     try {
-      ceiling('talk', config.dailyTalks);
+      if (!ourHunts.has(h)) limit(req, 'talk', config.talksEach, 864e5), ceiling(req, 'talk', config.dailyTalks);
     } catch {
       return refuse('429 Too Many Requests');
     }
