@@ -4,14 +4,15 @@
 // have finished. If they carry on, the draft is thrown away unheard and a new one starts with everything they said.
 import { EventEmitter } from 'node:events';
 import { config, log } from '../config.js';
-import { line } from '../languages.js';
+import { LANGS, line, handover } from '../languages.js';
 import { reply } from '../sarvam.js';
-import { prices } from '../money.js';
+import { prices, unclearPrice } from '../money.js';
 import { systemPrompt, turnNote, honest } from '../bargain.js';
 import { Ears } from './stt.js';
 import { Voice, keep } from './tts.js';
-import { toPcm, msOf } from './audio.js';
-import { judge, pauseFor, takesFloor, isListening, isMachine, wordCount } from './turns.js';
+import { toPcm, msOf, keyTone } from './audio.js';
+import { judge, pauseFor, takesFloor, isListening, wordCount } from './turns.js';
+import { lineKind, whoIs, menuKey } from './who.js';
 
 const SENTENCE = /^([\s\S]*?(?:[?!।…]+|\.(?!\d))(?=\s|$))/;
 
@@ -29,6 +30,9 @@ export class Call extends EventEmitter {
     this.playing = []; // [{text, from, to}] sentences on their way to their ear
     this.turn = 0;
     this.nudges = 0;
+    this.checks = 0; // how often we have asked who is speaking
+    this.asked = {}; // what we have said to screeners and bots
+    this.heardLines = new Set();
     this.latency = [];
     this.startedAt = Date.now();
     this.ears.on('start', () => this.onStart());
@@ -61,10 +65,10 @@ export class Call extends EventEmitter {
     await this.fixed(this.facts.greeting || line(this.lang, 'hello', this.facts.product));
   }
   // a line made ahead of time
-  async fixed(text) {
+  async fixed(text, lang = this.lang) {
     const turn = ++this.turn;
     this.dropDraft();
-    const audio = await keep(text, this.lang).catch(() => null);
+    const audio = await keep(text, lang).catch(() => null);
     if (!audio || turn !== this.turn || this.over) return;
     this.push('us', text);
     this.sound(audio, this.playing[this.playing.push({ text, from: 0, to: 0 }) - 1]);
@@ -112,7 +116,11 @@ export class Call extends EventEmitter {
     if (this.over) return;
     if (!text) return this.afterSound();
     if (!isListening(text)) clearTimeout(this.ending); // "wait, wait, take it for 21": the call isn't over after all
-    if (isMachine(text)) return this.push('shop', text), this.end('recorded message');
+    const again = wordCount(text) >= 6 && this.heardLines.has(text); // people don't repeat a long sentence word for word; recordings do
+    this.heardLines.add(text);
+    const kind = lineKind(text) || (again ? 'queue' : '');
+    if (kind) return this.notAPerson(kind, text);
+    if (this.waiting || (!this.greeted && wordCount(text) > 6)) return this.checkPerson(text);
     this.follow(lang, sure, text);
     this.nudges = 0;
     if (!this.greeted) {
@@ -128,12 +136,65 @@ export class Call extends EventEmitter {
       }
       if (!nearlyDone) this.stopTalking(text);
     }
+    this.sure = this.quotes.length;
     const said = prices(text, Math.max(100, (this.facts.onlinePrice || 0) * 0.3));
     this.quotes.push(...said.filter(n => !this.facts.onlinePrice || n < this.facts.onlinePrice * 3));
+    this.unsure = !said.length && unclearPrice(text);
     if (said.length) this.emit('quote', this.quotes.at(-1));
     this.push('shop', text);
     this.heard = (this.heard + ' ' + text).trim();
     this.answer();
+  }
+  // ---- something other than a shopkeeper ----
+  // A recording is never bargained with. We stay quiet, ask once for a person where something can hear us, press a key in a menu,
+  // and start afresh when someone real comes on.
+  notAPerson(kind, text) {
+    if (text) this.push('auto', text, { aside: true });
+    this.stopTalking(kind);
+    this.turn++;
+    this.dropDraft();
+    this.heard = '';
+    this.greeted = true;
+    this.onHold = false;
+    clearTimeout(this.pickup);
+    clearTimeout(this.quiet);
+    log('not a person:', kind);
+    this.emit('auto', kind);
+    if (kind === 'gone' || kind === 'voicemail') return this.end(kind);
+    if (!this.waiting) this.patience = setTimeout(() => this.end('nobody came on'), config.maxWaitMs);
+    this.waiting = kind;
+    if (kind === 'menu') {
+      this.menu = `${this.menu || ''} ${text || ''}`;
+      clearTimeout(this.menuTimer);
+      this.menuTimer = setTimeout(() => this.press(), 1500); // the last option is often the right one: hear them all
+    } else if (kind === 'screener' || kind === 'bot') {
+      this.asked[kind] = (this.asked[kind] || 0) + 1;
+      if (this.asked[kind] === 1 || (kind === 'bot' && this.asked.bot === 2)) this.fixed(...handover(this.lang, kind, this.facts.product));
+      else if (kind === 'bot') this.end('only a bot');
+    }
+  }
+  press() {
+    const key = menuKey(this.menu, LANGS[this.lang].name);
+    this.menu = '';
+    if (!key || this.over) return;
+    if ((this.presses = (this.presses || 0) + 1) > 3) return this.end('nobody came on');
+    this.push('us', `(pressed ${key})`, { aside: true });
+    this.sound(keyTone(key), { text: '' });
+  }
+  async checkPerson(text) {
+    const before = this.lines.findLast(l => l.who === 'auto')?.text || '';
+    const kind = await whoIs(text, before);
+    if (this.over) return;
+    if (kind) return this.notAPerson(kind, text);
+    clearTimeout(this.patience);
+    clearTimeout(this.menuTimer);
+    const waited = this.waiting;
+    this.waiting = null;
+    this.push('shop', text);
+    if (!waited) return this.greet();
+    this.emit('person');
+    this.heard = '';
+    this.fixed(this.facts.greeting || line(this.lang, 'hello', this.facts.product));
   }
   // They switched language: so do we, once it is clear. Saaras can listen for one language or for all, not for a few, so the
   // short list is kept here: a word mislabelled as anything outside it never moves the call.
@@ -187,7 +248,7 @@ export class Call extends EventEmitter {
       else m.push({ role, content: l.text });
     }
     if (m[1]?.role === 'assistant') m.splice(1, 0, { role: 'user', content: '(the shop picks up)' });
-    const { note, offer } = turnNote(this.facts, this.quotes, this.offers, this.lang);
+    const { note, offer } = turnNote(this.facts, this.quotes, this.offers, this.lang, this.unsure);
     if (m.at(-1).role === 'user') m.at(-1).content += `\n${note}`;
     return { m, offer };
   }
@@ -197,8 +258,14 @@ export class Call extends EventEmitter {
     const d = (this.draft = { stop: new AbortController(), sentences: [], open: false, turn });
     this.write(d);
     const ours = this.lines.findLast(l => l.who === 'us')?.text || '';
-    const v = await judge(ours, this.heard);
+    const v = await judge(ours, this.heard, undefined, this.checks++ < 4);
     if (this.draft !== d) return;
+    if (v.who) {
+      const l = this.lines.findLast(l => l.who === 'shop');
+      Object.assign(l, { who: 'auto', aside: true });
+      this.quotes.length = this.sure; // a price read out by a machine is not an offer
+      return this.notAPerson(v.who);
+    }
     if (v.hold) {
       this.heard = '';
       this.onHold = true;
@@ -291,7 +358,7 @@ export class Call extends EventEmitter {
   }
   watchSilence() {
     clearTimeout(this.quiet);
-    if (this.over || !this.greeted) return;
+    if (this.over || !this.greeted || this.waiting) return;
     const wait = Math.max(0, this.playEnd - Date.now()) + (this.onHold ? 45000 : 6000);
     this.quiet = setTimeout(() => {
       if (this.theyTalk || this.speaking || this.draft) return this.watchSilence();
@@ -304,7 +371,7 @@ export class Call extends EventEmitter {
     if (this.over) return;
     this.over = true;
     this.why = why;
-    for (const t of [this.limit, this.pickup, this.quiet, this.noise, this.ending]) clearTimeout(t);
+    for (const t of [this.limit, this.pickup, this.quiet, this.noise, this.ending, this.patience, this.menuTimer]) clearTimeout(t);
     this.dropDraft();
     this.ears.close();
     this.voice.close();

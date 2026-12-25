@@ -48,7 +48,7 @@ test('closed doors', async () => {
 test('rings the shops, then rings the runner-up back with the real best price', async () => {
   const price = { a: 68000, b: 67000 };
   S.reply = () => 'ठीक है, धन्यवाद। [END]';
-  S.read = m => { const n = (m[1].content.match(/(\d\d),000/g) || ['0']).map(x => +x.replace(',', '')); return { in_stock: 'yes', first_price: n[0], final_price: Math.min(...n), gst_bill: true, warranty: true, do_not_call: false, note: 'Come by 8.' }; };
+  S.read = m => { const n = (m[1].content.match(/(\d\d),000/g) || ['0']).map(x => +x.replace(',', '')); return { in_stock: 'yes', first_price: n[0], final_price: Math.min(...n), gst_bill: true, warranty: true, stop_calling_words: null, note: 'Come by 8.' }; };
   C.onDial = to => (to.endsWith('3') ? 'busy' : 'answer');
   assert.equal((await post('/api/hunts/abcdefghijkl/call', { shopIds: ['a', 'b', 'c'], code: 'open' })).status, 200);
   await until(() => S.stt.length === 2);

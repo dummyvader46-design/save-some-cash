@@ -8,13 +8,13 @@ const { prices } = await import('../server/money.js');
 const { allowedLink, fromSlug, spokenName, readPage } = await import('../server/product.js');
 const { phone, km, readCard, shortlist } = await import('../server/stores.js');
 const { nextOffer, honest, checkResult } = await import('../server/bargain.js');
-const { takesFloor, isListening, judge, pauseFor, isMachine } = await import('../server/voice/turns.js');
+const { takesFloor, isListening, judge, pauseFor } = await import('../server/voice/turns.js');
 const { LANGS } = await import('../server/languages.js');
 
 test('prices as people say them', () => {
   for (const [s, want] of [
     ['sir 21.5k last', [21500]], ['twenty one thousand five hundred', [21500]], ['इक्कीस हज़ार आठ सौ', [21800]], ['₹1,05,000', [105000]],
-    ['iPhone 16 128 GB ka 69,900 hai', [69900]], ['23,500 bolna, 22,000 final', [23500, 22000]], ['unhattar hazaar nau sau', [69900]], ['sattar hazaar', [70000]], ['5 baje aana, 2 saal warranty', []],
+    ['iPhone 16 128 GB ka 69,900 hai', [69900]], ['23,500 bolna, 22,000 final', [23500, 22000]], ['unhattar hazaar nau sau', [69900]], ['sattar hazaar', [70000]], ['Adhath hazaar paanch sau lagega', [68500]], ['5 baje aana, 2 saal warranty', []],
   ]) assert.deepEqual(prices(s), want, s);
 });
 test('only Amazon and Flipkart links are ever opened', () => {
@@ -72,7 +72,6 @@ test('what counts as interrupting', () => {
   for (const t of ['haan', 'हाँ जी', 'hmm hmm', 'okay okay', 'ji', 'அஆ'.slice(0, 0) || 'சரி']) assert.ok(isListening(t) && !takesFloor(t, 900), t);
   for (const t of ['nahi', 'hello', 'सुनिए', 'ek minute bhai sahab']) assert.ok(takesFloor(t, 100), t);
   assert.ok(!takesFloor('stock mein', 200));
-  assert.ok(isMachine('The number you have dialled is currently switched off'));
 });
 test('how long to wait after they pause', async () => {
   const cut = await judge('Price?', 'price toh sir matlab', async () => ({ done: { noul: 0.9 }, hold: { noul: 0 } }));
@@ -110,4 +109,30 @@ test('phone audio survives the trip through A-law, louder', async () => {
     const back = v(alawToMulaw(mulawToAlaw(Buffer.from([b])))[0]);
     assert.ok(Math.abs(back / v(b) - 5) < 0.5, `${v(b)} -> ${back}`);
   }
+});
+
+test('tells a shopkeeper from a menu, a queue, voicemail, a screener and a bot', async () => {
+  const { lineKind, menuKey } = await import('../server/voice/who.js');
+  const say = {
+    gone: ['The number you have dialled is currently switched off', 'Aap jis number se sampark karna chahte hain wo abhi vyast hai'],
+    voicemail: ['Please leave a message after the beep'],
+    menu: ['For sales press one, for service press two', 'Hindi ke liye ek dabaye', 'Press 1 for sales'],
+    queue: ['Your call is important to us, please stay on the line', 'All our executives are busy at the moment'],
+    screener: ['Please say your name and why you are calling'],
+    bot: ['Hello, I am the virtual assistant of Sharma Electronics'],
+    '': ['Haan boliye', 'Abhi busy hoon, baad mein call karo', 'Ek minute hold karo, please wait', 'Thank you for calling Croma, how can I help you?', 'Are you an AI assistant?', 'Kya aap AI assistant bol rahe ho', 'Dukan band hai aaj', 'Number likh lo mera', 'Do din mein aa jayega'],
+  };
+  for (const [kind, lines] of Object.entries(say)) for (const t of lines) assert.equal(lineKind(t), kind, t);
+  assert.equal(menuKey('For service press 1, for sales press 2.'), '2');
+  assert.equal(menuKey('Press one for repairs, press two for new mobiles, press nine to speak to an operator'), '2');
+  assert.equal(menuKey('English ke liye ek dabaye, Hindi ke liye do dabaye'), '2');
+  assert.equal(menuKey('For billing press 1, to speak to an executive press 9'), '9');
+  assert.equal(menuKey('For complaints press 4'), '');
+});
+test('a shop is blocked for good only on its own words about calling', async () => {
+  const { checkResult } = await import('../server/bargain.js');
+  const { unclearPrice } = await import('../server/money.js');
+  const r = w => checkResult({ stop_calling_words: w }, [{ who: 'shop', text: 'Theek hai, aa jaiye. Dobara phone mat karna!' }]).do_not_call;
+  assert.deepEqual([r(null), r('Theek hai, aa jaiye'), r('never call again'), r('dobara phone mat karna')], [false, false, false, true]);
+  assert.ok(unclearPrice('Zabrath hazaar lagega') && !unclearPrice('sarsath hazaar lagega') && !unclearPrice('67 hazaar'));
 });

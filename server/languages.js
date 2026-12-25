@@ -15,6 +15,12 @@ const BY_STATE = { Karnataka: 'kn-IN', 'Tamil Nadu': 'ta-IN', Telangana: 'te-IN'
 // plain lookups: a visitor sending "constructor" as a language finds nothing
 Object.setPrototypeOf(LANGS, null);
 Object.setPrototypeOf(BY_STATE, null);
+// said to whatever answers before a person does; menus and assistants in India understand these two
+const HANDOVER = {
+  hi: { screener: 'नमस्ते, {p} का price पूछने के लिए call किया है।', bot: 'क्या मेरी बात दुकान पर किसी से हो सकती है?' },
+  en: { screener: 'Hi, I am calling to ask the price of the {p}.', bot: 'Could I speak to someone at the shop, please?' },
+};
+export const handover = (lang, kind, product) => [HANDOVER[lang === 'hi-IN' ? 'hi' : 'en'][kind].replace('{p}', product), lang === 'hi-IN' ? 'hi-IN' : 'en-IN'];
 export const localLanguage = state => BY_STATE[state] || 'hi-IN';
 // what a call there may be held in: the local language, Hindi and English, plus one the buyer chose. First is what we open in.
 export const languagesFor = (state, chosen) => [...new Set([LANGS[chosen] && chosen, localLanguage(state), 'hi-IN', 'en-IN'].filter(Boolean))];

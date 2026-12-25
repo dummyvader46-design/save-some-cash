@@ -8,6 +8,7 @@ import { lookUpProduct } from './product.js';
 import { suggest, placeAt, inIndia } from './places.js';
 import { LANGS, languagesFor } from './languages.js';
 import { createHunt, getHunt, view, callShops, practise, practiceHunt, pickedUp } from './hunt.js';
+import { wake } from './voice/tts.js';
 import { attach, goodKey } from './phone.js';
 
 const WEB = path.join(ROOT, 'web');
@@ -162,6 +163,7 @@ server.on('upgrade', (req, socket, head) => {
   }
   refuse('404 Not Found');
 });
+if (config.tts === 'google' && voiceReady()) wake().then(() => log('voice ready'), e => log('voice:', e.message));
 server.listen(config.port, () => log(`Save Some Cash on http://localhost:${config.port} | voice ${voiceReady() ? 'on' : 'off'} | phone ${phoneReady() ? (config.testPhone ? 'on, test phone only' : 'on') : 'off'}`));
 process.on('unhandledRejection', e => log('unhandled:', e?.message));
 export { server };

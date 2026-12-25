@@ -120,16 +120,18 @@ export async function createHunt({ product, area, at, radiusKm, lang }) {
 const facts = (h, shop, extra = {}) => ({ product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
 export function run(h, shop, transport, f, onDone) {
   const call = new Call({ transport, facts: f, lang: h.lang, langs: h.langs });
-  Object.assign(shop, { state: 'talking', lines: [], heardPrice: null });
+  Object.assign(shop, { state: 'talking', lines: [], heardPrice: null, answeredBy: null, ended: null });
   changed(h);
   call.on('line', () => ((shop.lines = call.lines.map(({ who, text }) => ({ who, text })).filter(l => l.text)), changed(h)));
   call.on('quote', n => ((shop.heardPrice = n), changed(h)));
   call.on('offer', n => ((shop.ourOffer = n), changed(h)));
+  call.on('auto', kind => ((shop.answeredBy = kind), changed(h)));
+  call.on('person', () => ((shop.answeredBy = null), changed(h)));
   call.on('end', async r => {
-    Object.assign(shop, { state: 'reading', lines: r.lines.map(({ who, text }) => ({ who, text })), seconds: r.seconds, latency: r.latency });
+    Object.assign(shop, { ended: r.why, state: 'reading', lines: r.lines.map(({ who, text }) => ({ who, text })), seconds: r.seconds, latency: r.latency });
     changed(h);
     const spoke = r.lines.some(l => l.who === 'shop');
-    if (spoke && r.why !== 'recorded message') {
+    if (spoke) {
       let res;
       try {
         res = await readJson(
@@ -138,7 +140,7 @@ export function run(h, shop, transport, f, onDone) {
       } catch (e) {
         log('reading the call:', e.message);
         const q = r.lines.filter(l => l.who === 'shop').flatMap(l => prices(l.text, (h.product.onlinePrice || 300) * 0.3));
-        res = { in_stock: q.length ? 'yes' : 'unknown', first_price: q[0] || null, final_price: q.at(-1) || null, gst_bill: null, warranty: null, do_not_call: false, note: 'Read from the prices heard; check the transcript.' };
+        res = { in_stock: q.length ? 'yes' : 'unknown', first_price: q[0] || null, final_price: q.at(-1) || null, gst_bill: null, warranty: null, stop_calling_words: null, note: 'Read from the prices heard; check the transcript.' };
       }
       const earlier = shop.result;
       shop.result = checkResult(res, r.lines);
@@ -147,7 +149,7 @@ export function run(h, shop, transport, f, onDone) {
         shop.result.final_price = Math.min(earlier.final_price, shop.result.final_price || Infinity);
         if (shop.result.in_stock === 'unknown') shop.result.in_stock = earlier.in_stock;
       }
-      if (res.do_not_call && shop.phone) ledger.never.push(shop.phone), saveLedger();
+      if (shop.result.do_not_call && shop.phone) ledger.never.push(shop.phone), saveLedger();
     }
     shop.state = spoke ? 'done' : 'no answer';
     changed(h);

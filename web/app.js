@@ -175,8 +175,13 @@ $('practice').onclick = () => busy($('practice'), 'getting ready…', async () =
 });
 
 const LABEL = { ready: 'Ready to call', 'no phone': 'No phone number listed', ringing: 'Ringing', talking: 'On the call', reading: 'Noting the price', done: 'Call finished', 'no answer': 'No answer' };
+// not a shopkeeper yet, or never
+const WAITING = { menu: 'A phone menu answered, picking an option', queue: 'On hold, waiting for a person', bot: 'A bot answered, asking for a person', screener: 'Call screening, waiting for a person' };
+const ENDED = { gone: 'Phone busy or switched off', voicemail: 'Went to voicemail', 'nobody came on': 'Only a recording answered', 'only a bot': 'Only a bot answered' };
 function detail(s) {
   if (s.state === 'skipped') return s.skipped;
+  if (s.state === 'talking' && WAITING[s.answeredBy]) return WAITING[s.answeredBy];
+  if (s.state === 'no answer' && ENDED[s.ended]) return ENDED[s.ended];
   if (s.state === 'ready' && s.fits === false) return 'May not sell this';
   const r = s.result;
   if (!r || ['ringing', 'talking', 'reading'].includes(s.state)) return LABEL[s.state] + (s.heardPrice && s.state === 'talking' ? `, they said ${inr(s.heardPrice)}` : '');

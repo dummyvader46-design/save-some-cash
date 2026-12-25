@@ -23,6 +23,8 @@ No phone needed to try it: **play the shopkeeper** in the browser and let it bar
 - **It knows a pause from an ending.** Sarvam Prism judges each pause. "Price toh, matlab..." gets more time than "23,000."
 - **"Haan" is not an interruption.** Listening noises don't stop it. Real words do, and it remembers only the part of its sentence you heard.
 - **It waits when you say "ek minute".**
+- **It knows when nobody is there.** Menus, hold queues, voicemail, call screeners and other bots are told apart from a shopkeeper by fixed phrases and Sarvam Prism. It presses the right key, waits quietly, asks a bot for a person, and starts afresh when someone real comes on.
+- **It asks again when a price wasn't clear**, instead of guessing.
 - **It follows you into another language** mid-call.
 - **It doesn't lie.** Offers are worked out in code, and any sentence claiming a rival price that isn't real is dropped before it is spoken. Asked if it is an AI, it says yes.
 

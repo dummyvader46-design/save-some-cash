@@ -134,3 +134,24 @@ test('says goodbye and hangs up; a late offer keeps the call open', async () => 
   await until(() => c.t.hung === 1);
   assert.equal(c.call.why, 'finished');
 });
+
+test('presses the right key in a menu, stays quiet in the queue, greets the person who comes on', async () => {
+  S.reply = () => 'जी।';
+  S.who = st => (/offers this Diwali/.test(st.said_now) ? 'queue' : 'person');
+  const c = await start();
+  const kinds = [];
+  c.call.on('auto', k => kinds.push(k));
+  await c.say('For service press 1, for sales press 2.');
+  await until(() => c.us().length === 1, 4000, 'key');
+  assert.equal(c.us()[0].text, '(pressed 2)');
+  await c.say('Exciting offers this Diwali on all smart phones and tablets');
+  await until(() => kinds.length === 2);
+  await wait(100);
+  assert.equal(c.us().length, 1); // nothing said to a recording
+  await c.say('Haan boliye kaun');
+  await until(() => c.us().length === 2);
+  assert.match(c.us()[1].text, /iPhone 16/);
+  assert.deepEqual(kinds, ['menu', 'queue']);
+  c.call.end('test');
+  S.who = null;
+});

@@ -41,6 +41,7 @@ button{font:inherit;cursor:pointer}
 .talkhead{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
 .lines{flex:1;max-height:54vh;overflow:auto;margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .l{max-width:86%;padding:8px 13px;border-radius:14px;background:#fff;border:1px solid var(--line);align-self:flex-start;overflow-wrap:anywhere}
+.l.auto{background:none;border-style:dashed;color:var(--soft)}
 .l.us{align-self:flex-end;background:var(--mint);border-color:#bfe0c7}
 .l small{display:block;color:var(--soft)}
 .empty{color:var(--soft)}

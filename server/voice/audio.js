@@ -31,6 +31,12 @@ const toMu = v => {
   for (let m = 0x4000; !(v & m) && e > 0; m >>= 1) e--;
   return ~(sign | (e << 4) | ((v >> (e + 3)) & 15)) & 0xff;
 };
+// a phone key, as sound: menus listen for these two notes
+const LOW = [697, 770, 852, 941], HIGH = [1209, 1336, 1477];
+export function keyTone(key) {
+  const i = '123456789*0#'.indexOf(key), [a, b] = [LOW[Math.floor(i / 3)], HIGH[i % 3]];
+  return Buffer.from({ length: 2400 }, (_, n) => toMu(n < 2000 ? Math.round(7000 * (Math.sin((2 * Math.PI * a * n) / 8000) + Math.sin((2 * Math.PI * b * n) / 8000))) : 0));
+}
 const GAIN = 5; // the phone line arrives quiet; speech recognition does better with it louder
 const MU_A = Uint8Array.from({ length: 256 }, (_, i) => toA(TABLE[i]));
 const A_MU = Uint8Array.from({ length: 256 }, (_, i) => toMu(Math.max(-32768, Math.min(32767, fromA(i) * GAIN))));

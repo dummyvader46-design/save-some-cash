@@ -34,6 +34,7 @@ export const config = {
   placesKey: E.GOOGLE_PLACES_KEY || '',
   chromePath: E.CHROME_PATH || '',
   ringMs: +(E.RING_MS || 60000),
+  maxWaitMs: +(E.MAX_WAIT_MS || 90000), // in a queue or menu, for a person to come on
   maxCallMs: 4 * 60e3,
 };
 export const voiceReady = () => !!config.sarvamKey && (config.tts === 'google' ? !!config.googleTtsKey : true);

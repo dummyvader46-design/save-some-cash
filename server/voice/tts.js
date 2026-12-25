@@ -6,12 +6,16 @@ import { config, log } from '../config.js';
 const SPEAKERS = { 'hi-IN': 'ashutosh_hi_conversational', 'en-IN': 'ashutosh_hi_conversational', 'kn-IN': 'chetan_kn_conversation', 'mr-IN': 'nilesh_mr_conversation', 'ta-IN': 'aravind_ta_ads', 'te-IN': 'tarun_te_narration' };
 const bulbul = lang => (SPEAKERS[lang] ? { model: 'bulbul:v4-flash', speaker: SPEAKERS[lang] } : { model: 'bulbul:v3', speaker: 'shubh' });
 
-let google;
+let client;
+// Google's library takes seconds to get ready, so the server does it when it starts, not on someone's first call
+export const wake = () =>
+  (client ||= import('@google-cloud/text-to-speech').then(async m => {
+    const c = new (m.default || m).v1.TextToSpeechClient({ apiKey: config.googleTtsKey });
+    await c.initialize();
+    return c;
+  }));
 async function googleSay(text, lang, push, signal) {
-  if (!google) {
-    const m = await import('@google-cloud/text-to-speech');
-    google = new (m.default || m).v1.TextToSpeechClient({ apiKey: config.googleTtsKey });
-  }
+  const google = await wake();
   return new Promise((resolve, reject) => {
     const st = google.streamingSynthesize();
     const stop = () => (st.destroy(), resolve());

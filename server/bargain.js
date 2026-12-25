@@ -60,10 +60,12 @@ NEVER
 When the call is finished, say a short goodbye and put [END] at the very end.`;
 }
 // told to the model with each turn, after what the shop said
-export function turnNote(facts, quotes, offers, lang) {
-  const offer = nextOffer(facts, quotes, offers);
+export function turnNote(facts, quotes, offers, lang, unsure) {
+  const offer = unsure ? null : nextOffer(facts, quotes, offers);
   const n = [`Reply in ${LANGS[lang].name}.`];
+  if (unsure) return { note: `[${n[0]} They said a price but the number was not clear. Ask them to say the price once more. Quote no number yourself.]`, offer };
   if (quotes.length) n.push(`Price they last said, as heard: ${inr(quotes.at(-1))}.`);
+  if (facts.onlinePrice && quotes.at(-1) < facts.onlinePrice) n.push('That is already below the online price, so do not use the online price to argue.');
   if (offer) n.push(`If they have it and gave a price, ask for ${inr(offer)}. Offer no other number.`);
   else if (quotes.length) n.push('Do not push the price further. Confirm the final price, bill and warranty, then close.');
   return { note: `[${n.join(' ')}]`, offer };
@@ -72,23 +74,28 @@ export function turnNote(facts, quotes, offers, lang) {
 export const RESULT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['in_stock', 'first_price', 'final_price', 'gst_bill', 'warranty', 'do_not_call', 'note'],
+  required: ['in_stock', 'first_price', 'final_price', 'gst_bill', 'warranty', 'stop_calling_words', 'note'],
   properties: {
     in_stock: { type: 'string', enum: ['yes', 'no', 'can_arrange', 'unknown'] },
     first_price: { type: ['number', 'null'], description: 'first price the shop said, in rupees' },
     final_price: { type: ['number', 'null'], description: 'lowest price the SHOP agreed to, in rupees. Never an amount only the caller said.' },
     gst_bill: { type: ['boolean', 'null'] },
     warranty: { type: ['boolean', 'null'] },
-    do_not_call: { type: 'boolean', description: 'true only if they asked not to be called again' },
+    stop_calling_words: { type: ['string', 'null'], description: "the SHOP's exact words asking never to be phoned again. null in a normal call, and when they only refuse a price or say goodbye" },
     note: { type: 'string', description: 'one short plain English line for the buyer: conditions, colour, offers, when to come' },
   },
 };
-export const transcriptText = lines => lines.map(l => `${l.who === 'shop' ? 'SHOP' : 'CALLER'}: ${l.text}`).join('\n');
+export const transcriptText = lines => lines.map(l => `${{ shop: 'SHOP', auto: 'RECORDING' }[l.who] || 'CALLER'}: ${l.text}`).join('\n');
 // a price counts only if the shop's own words, or their yes to our number, carry it
 export function checkResult(r, lines) {
   const said = lines.flatMap(l => prices(l.text));
   const ok = n => (Number.isFinite(n) && n > 0 && said.includes(Math.round(n)) ? Math.round(n) : null);
-  const out = { ...r, first_price: ok(r.first_price), final_price: ok(r.final_price) };
+  // blocking a shop for good needs its own words about calling, really said on this call
+  const { stop_calling_words: stop, ...rest } = r;
+  const plain = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{M}\d]+/gu, ' ').trim();
+  const no = plain(stop);
+  const do_not_call = no.length > 5 && /call|phone|fone|ring|disturb|pareshan|कॉल|फोन|फ़ोन/.test(no) && lines.some(l => l.who === 'shop' && plain(l.text).includes(no));
+  const out = { ...rest, do_not_call, first_price: ok(r.first_price), final_price: ok(r.final_price) };
   if (!out.final_price) out.final_price = out.first_price;
   return out;
 }

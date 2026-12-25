@@ -17,7 +17,7 @@ export class Ears extends EventEmitter {
     const q = new URLSearchParams({
       model: config.sttModel, language_code: 'auto', stream_type: 'fast', mode: 'translit', endpointing: 'vad',
       encoding: 'linear16', sample_rate: '8000', silence_duration_ms: '150', min_speech_duration_ms: '100',
-      ...(this.keyterms ? { keyterms: this.keyterms } : {}),
+      ...(this.keyterms ? { keyterms: JSON.stringify([this.keyterms]) } : {}),
     });
     const ws = (this.ws = new WebSocket(`${config.sarvamWs}/speech-to-text-realtime/ws?${q}`, { headers: { 'api-subscription-key': config.sarvamKey } }));
     ws.on('open', () => {
