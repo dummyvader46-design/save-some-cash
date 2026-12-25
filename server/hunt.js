@@ -67,6 +67,7 @@ export async function rankByFit(shops, title) {
 }
 
 const BUSY = ['queued', 'ringing', 'talking', 'reading'];
+export const busyHunts = () => [...hunts.values()].filter(h => ['searching', 'calling'].includes(h.state)).length;
 export const getHunt = i => {
   if (!hunts.has(i) && /^[\w-]{12}$/.test(i)) {
     try {
@@ -74,6 +75,7 @@ export const getHunt = i => {
       // the server restarted during a call: that call is over
       for (const s of h.shops) if (BUSY.includes(s.state)) s.state = s.result ? 'done' : 'ready';
       if (h.state === 'calling') h.state = 'finished';
+      if (h.state === 'searching') Object.assign(h, { state: 'stuck', message: 'We restarted in the middle of this search. Please search again.' });
       hunts.set(i, h);
     } catch {}
   }

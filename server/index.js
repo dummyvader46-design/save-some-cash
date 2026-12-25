@@ -7,7 +7,7 @@ import { config, ROOT, log, voiceReady, phoneReady } from './config.js';
 import { lookUpProduct } from './product.js';
 import { suggest, placeAt, inIndia } from './places.js';
 import { LANGS, languagesFor } from './languages.js';
-import { createHunt, getHunt, view, callShops, practise, practiceHunt, pickedUp } from './hunt.js';
+import { createHunt, getHunt, busyHunts, view, callShops, practise, practiceHunt, pickedUp } from './hunt.js';
 import { wake } from './voice/tts.js';
 import { agentTools, mcp, openapi } from './agents.js';
 import { attach, goodKey } from './phone.js';
@@ -98,7 +98,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const send = (code, data, type = 'application/json') => (res.writeHead(code, { ...HEADERS, 'content-type': type, 'cache-control': 'no-cache' }), res.end(data));
   try {
-    if (url.pathname === '/health') return send(200, JSON.stringify({ ok: true, calls: live }));
+    if (url.pathname === '/health') return send(200, JSON.stringify({ ok: true, calls: live, busy: busyHunts() }));
     // for other people's AI agents
     if (url.pathname === '/mcp') {
       const from = req.headers.origin;
