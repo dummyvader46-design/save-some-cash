@@ -7,6 +7,7 @@ import { config, ROOT, log, friendly, voiceReady, phoneReady } from './config.js
 import { lookUpProduct } from './product.js';
 import { suggest, placeAt, inIndia } from './places.js';
 import { LANGS, languagesFor } from './languages.js';
+import { preferences } from './preferences.js';
 import { createHunt, getHunt, busyHunts, view, callShops, practise, practiceHunt, pickedUp, expected, incoming, missed } from './hunt.js';
 import { wake } from './voice/tts.js';
 import { agentTools, mcp, openapi } from './agents.js';
@@ -92,12 +93,12 @@ const routes = {
     const area = String(b.area).slice(0, 120);
     const at = inIndia(b.at) ? { label: area, lat: b.at.lat, lng: b.at.lng, state: String(b.at.state || '') } : null; // picked from the list or the map
     ceiling(req, 'search', config.dailySearches);
-    return mark(req, await createHunt({ product, area, at, radiusKm: b.radiusKm, lang: b.lang }));
+    return mark(req, await createHunt({ preferences: preferences(b.preferences), product, area, at, radiusKm: b.radiusKm, lang: b.lang }));
   },
   'POST /api/practice': async req => {
     limit(req, 'practice', 12);
     const b = await body(req);
-    return mark(req, practiceHunt(cleanProduct(b.product), b.lang));
+    return mark(req, practiceHunt(cleanProduct(b.product), b.lang, preferences(b.preferences)));
   },
   // from the "Test call" workflow on GitHub: a signed note in, a code out that rings that person's phone
   'POST /api/tester': async req => {
@@ -112,6 +113,9 @@ const routes = {
     const b = await body(req), h = huntOr404(i), who = caller(b.code);
     if (!who) throw Object.assign(new Error('Real calls need the operator code. You can still play the shopkeeper yourself.'), { status: 403 });
     const name = String(b.name || '').replace(/[\p{C}\s<>{}[\]]+/gu, ' ').trim().slice(0, 80);
+    if (b.preferences && JSON.stringify(preferences(b.preferences)) !== JSON.stringify(h.preferences || { notes: '' })) {
+      throw new Error('Purchase details changed. Find shops again before calling so all quotes use the same requirements.');
+    }
     if (name) h.product.name = name; // they may have corrected what we ask for
     await started(callShops(h, [].concat(b.shopIds || []), who.tester));
     return { ok: true };

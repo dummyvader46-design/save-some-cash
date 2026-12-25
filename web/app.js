@@ -1,3 +1,4 @@
+import { purchase } from './purchase.js';
 const $ = id => document.getElementById(id);
 const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
@@ -166,7 +167,7 @@ $('form').onsubmit = e => {
   busy($('find'), 'Looking…', async () => {
     if (!$('area').value.trim()) { $('area').focus(); throw new Error('Tell us your area, like "Koramangala, Bengaluru".'); }
     await readProduct();
-    follow(await api('/api/hunts', { product, area: $('area').value, at: spot, radiusKm: $('radius').value, lang: $('lang').value }));
+    follow(await api('/api/hunts', { preferences: purchase(), product, area: $('area').value, at: spot, radiusKm: $('radius').value, lang: $('lang').value }));
     await openMap().catch(() => {}); // the list works without it
     $('mapbox').scrollIntoView({ behavior: 'smooth' });
   });
@@ -174,7 +175,7 @@ $('form').onsubmit = e => {
 $('practice').onclick = () => busy($('practice'), 'getting ready…', async () => {
   if (!status.voice) throw new Error('The voice is not switched on yet on this server.');
   await readProduct();
-  follow(await api('/api/practice', { product, lang: $('lang').value || spot?.langs?.[0] || 'hi-IN' }));
+  follow(await api('/api/practice', { preferences: purchase(), product, lang: $('lang').value || spot?.langs?.[0] || 'hi-IN' }));
   await talk();
 });
 
@@ -205,6 +206,7 @@ function shopRow(s, win) {
   const sub = el('span', 'sub', s.practice ? '' : `${s.km} km${s.rating ? ` · ${s.rating}★` : ''}`);
   const said = detail(s);
   if (said) sub.append(s.practice ? '' : ' · ', el('span', ['ringing', 'talking'].includes(s.state) ? 'live' : '', said));
+  if (s.result?.final_price && s.assessment) sub.append(' · ', el('span', '', s.assessment));
   row.append(el('strong', '', s.name), el('span', 'price', s.result?.final_price ? inr(s.result.final_price) : ''), sub);
   if (!s.practice) {
     const links = el('span', 'links');
@@ -230,6 +232,8 @@ function show(h) {
   $('message').hidden = !h.message;
   $('message').textContent = h.message;
   const b = h.best;
+  $('priority').hidden = !b?.priority;
+  $('priority').textContent = b?.priority ? 'Below your alert price · ' + b.name + ' has it for ' + inr(b.price) + '. Review the quote now.' : '';
   $('best').hidden = !b;
   if (b) $('best').replaceChildren(el('span', '', `Best: ${b.name}`), el('b', '', inr(b.price)), el('span', '', b.saved > 0 ? `${inr(b.saved)} less than online` : b.bargained > 0 ? `${inr(b.bargained)} bargained off` : 'online is still cheaper or the same'));
   const list = h.shops.filter(s => !s.practice);
@@ -276,7 +280,7 @@ async function ringShops(shopIds) {
   fail();
   if (!$('code').value) { $('code').focus(); return fail(new Error('Enter the operator code first. Calls ring real shops.')); }
   try {
-    await api(`/api/hunts/${hunt.id}/call`, { shopIds, code: $('code').value, name: $('name').value });
+    await api(`/api/hunts/${hunt.id}/call`, { preferences: purchase(), shopIds, code: $('code').value, name: $('name').value });
   } catch (e) { fail(e); $('error').scrollIntoView({ block: 'center' }); }
 }
 $('callall').onclick = () => {

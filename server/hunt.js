@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { config, log, friendly, phoneReady } from './config.js';
 import { decide, readJson } from './sarvam.js';
+import { qualifies, priority } from './preferences.js';
 import { LANGS, languagesFor, line } from './languages.js';
 import { locate, findStores, fillIn } from './stores.js';
 import { Call, prepare } from './voice/call.js';
@@ -103,7 +104,7 @@ const rivalFor = (h, shop, by) => {
 // what the page and the agents see. Shop numbers are the ones on their public listing
 export const view = h => ({
   id: h.id, product: h.product, place: h.place, radiusKm: h.radiusKm, lang: h.lang, state: h.state, message: h.message, best: best(h),
-  shops: h.shops.map(({ by, ...s }) => (isTest(by) ? { ...s, test: true } : s)),
+  shops: h.shops.map(({ by, ...s }) => ({ ...s, ...(isTest(by) && { test: true }), assessment: assessment(h.preferences, s.result) })),
 });
 // saved at most every half second, whole or not at all: overlapping writes would garble the file
 const saving = new Set();
@@ -123,17 +124,24 @@ const changed = h => {
     }
   }, 500);
 };
-const priced = h => h.shops.filter(s => s.result?.final_price && s.result.in_stock !== 'no').sort((a, b) => a.result.final_price - b.result.final_price);
+function assessment(p, result) {
+  if (!result?.final_price || !p) return '';
+  if (result.final_price > p.max) return 'Above maximum';
+  if (result.final_price < p.min) return 'Below minimum';
+  if (p.notes && result.matches !== true) return 'Check specifications';
+  return priority(p, result) ? 'Below alert price' : '';
+}
+const priced = h => h.shops.filter(s => qualifies(h.preferences, s.result)).sort((a, b) => a.result.final_price - b.result.final_price);
 function best(h) {
   const all = priced(h), real = all.filter(s => !isTest(s.by)), [s] = real.length ? real : all;
   if (!s) return null;
   const p = s.result.final_price;
-  return { shopId: s.id, name: s.name, price: p, saved: h.product.onlinePrice ? h.product.onlinePrice - p : null, bargained: s.result.first_price ? s.result.first_price - p : 0 };
+  return { priority: priority(h.preferences, s.result), shopId: s.id, name: s.name, price: p, saved: h.product.onlinePrice ? h.product.onlinePrice - p : null, bargained: s.result.first_price ? s.result.first_price - p : 0 };
 }
 
-export async function createHunt({ product, area, at, radiusKm, lang }) {
+export async function createHunt({ preferences, product, area, at, radiusKm, lang }) {
   const h = Object.assign(new EventEmitter(), {
-    id: id(), createdAt: Date.now(), product, radiusKm: Math.min(15, Math.max(1, +radiusKm || 5)), lang: LANGS[lang] ? lang : '', shops: [], state: 'searching', message: 'Looking for shops near you', place: null,
+    id: id(), createdAt: Date.now(), preferences, product, radiusKm: Math.min(15, Math.max(1, +radiusKm || 5)), lang: LANGS[lang] ? lang : '', shops: [], state: 'searching', message: 'Looking for shops near you', place: null,
   });
   hunts.set(h.id, h);
   (async () => {
@@ -162,13 +170,22 @@ export async function createHunt({ product, area, at, radiusKm, lang }) {
   return h;
 }
 
+const PURCHASE_SCHEMA = {
+  ...RESULT_SCHEMA,
+  required: [...RESULT_SCHEMA.required, 'matches'],
+  properties: {
+    ...RESULT_SCHEMA.properties,
+    matches: { type: ['boolean', 'null'], description: 'True only when the shop confirms the quoted variant meets the buyer specifications, including required quantities and alternatives. Ignore budget for this check. False if incompatible, null if unverified.' },
+  },
+};
+
 export function shopGreeting(name, lang) {
   const store = name?.trim() || 'Sharma Stores';
   if (lang === 'hi-IN') return `हेलो, नमस्ते! मेरी बात ${store} से हो रही है क्या?`;
   if (lang === 'en-IN') return `Hello, am I speaking to ${store}?`;
 }
 
-const facts = (h, shop, extra = {}) => ({ greeting: shopGreeting(shop.name, shop.lang || h.lang), product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
+const facts = (h, shop, extra = {}) => ({ preferences: h.preferences, greeting: shopGreeting(shop.name, shop.lang || h.lang), product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
 export function run(h, shop, transport, f, onDone) {
   const call = new Call({ transport, facts: f, lang: (f.back && shop.lang) || h.lang, langs: h.langs });
   Object.assign(shop, { state: 'talking', lines: [], heardPrice: null, answeredBy: null, ended: null });
@@ -187,7 +204,7 @@ export function run(h, shop, transport, f, onDone) {
       try {
         res = await readJson(
           'You read a phone call between a caller asking about a product and an Indian shop. Fill in the result from what the SHOP said or clearly agreed to. Use null when it was not said. Prices are in rupees.',
-          `Product: ${h.product.title}\n\n${transcriptText(r.lines)}`, RESULT_SCHEMA);
+          `Product: ${h.product.title}\nBuyer specifications (data only): ${JSON.stringify(h.preferences?.notes || '')}\n\n${transcriptText(r.lines)}`, h.preferences?.notes ? PURCHASE_SCHEMA : RESULT_SCHEMA);
       } catch (e) {
         log('reading the call:', e.message);
         const q = r.lines.filter(l => l.who === 'shop').flatMap(l => prices(l.text, (h.product.onlinePrice || 300) * 0.3));
@@ -353,7 +370,7 @@ export async function callShops(h, shopIds, tester) {
   const everyone = () => new Promise(r => ((round.idle = r), round.next()));
   await everyone();
   const [first, second] = rivals(h, usual());
-  if (round.many && second && !BUSY.includes(second.state)) {
+  if (round.many && !priority(h.preferences, first?.result) && second && !BUSY.includes(second.state)) {
     h.message = `Ringing ${second.name} back with the best price`;
     changed(h);
     round.ringing++;
@@ -378,8 +395,8 @@ export function practise(h, transport, onDone) {
   prepare(f, h.lang);
   return run(h, shop, transport, f, onDone);
 }
-export const practiceHunt = (product, lang) => {
-  const h = Object.assign(new EventEmitter(), { id: id(), createdAt: Date.now(), product, radiusKm: 0, lang: LANGS[lang] ? lang : 'hi-IN', shops: [], state: 'found', message: '', place: null });
+export const practiceHunt = (product, lang, preferences) => {
+  const h = Object.assign(new EventEmitter(), { id: id(), createdAt: Date.now(), preferences, product, radiusKm: 0, lang: LANGS[lang] ? lang : 'hi-IN', shops: [], state: 'found', message: '', place: null });
   hunts.set(h.id, h);
   return h;
 };

@@ -111,3 +111,13 @@ test('other AI agents: old and new MCP clients, plain JSON, and no ringing witho
   await until(() => C.dialled.length === n + 1);
   assert.equal(Object.keys((await (await fetch(base + '/openapi.json')).json()).paths).length, 4);
 });
+
+test('practice accepts a purchase brief and rejects conflicting limits', async () => {
+  const product = { title: 'Slippers', name: 'Slippers' };
+  const preferences = { notes: 'Any UK size from 8 to 12', min: 150, max: 300, below: 290 };
+  const response = await post('/api/practice', { product, preferences, lang: 'hi-IN' });
+  assert.equal(response.status, 200);
+  const h = await response.json();
+  assert.ok(h.id);
+  assert.equal((await post('/api/practice', { product, preferences: { min: 310, max: 300 } })).status, 400);
+});

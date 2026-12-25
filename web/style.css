@@ -76,3 +76,12 @@ code{font:500 14.5px/1.55 ui-monospace,Menlo,Consolas,monospace}pre code{white-s
 .copy{position:absolute;top:8px;right:8px;height:32px;padding:0 12px;background:#fff;border:1px solid #b9c6ba;border-radius:8px;font-size:14px;font-weight:700;color:var(--green)}
 dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{font:600 14.5px/1.8 ui-monospace,Menlo,Consolas,monospace}dd{margin:0}
 @media(max-width:600px){dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}}
+.brief{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:12px;align-items:start;border-top:1px solid #c9d8cc;padding-top:14px}
+.brief textarea{font:inherit;width:100%;resize:vertical;min-height:85px;border:1px solid #b9c6ba;border-radius:var(--r);padding:10px;color:inherit}
+.brief small{font-size:14px;line-height:1.4;grid-column:1/-1}
+.brief .dictate{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#dictate{display:inline-flex;align-items:center;gap:5px;color:var(--green);border:0;background:transparent;font-size:14px;font-weight:700;padding:3px}
+#dictate[hidden]{display:none}
+#dictate[aria-pressed=true]{color:var(--red)}
+@media(max-width:900px){.brief{grid-template-columns:repeat(3,minmax(0,1fr))}.brief>div{grid-column:1/-1}}
+@media(max-width:520px){.brief{grid-template-columns:1fr 1fr}.brief>label:last-of-type{grid-column:1/-1}}

@@ -35,6 +35,20 @@
       <label>Speak in
         <select id="lang"><option value="">Local language</option></select>
       </label>
+      <div class="brief">
+        <div>
+          <div class="dictate">
+            <label for="notes">What should we ask for?</label>
+            <button type="button" id="dictate" aria-pressed="false"><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="1" width="6" height="10" rx="3"/><path d="M2 8a6 6 0 0 0 12 0M8 14v3M5 17h6"/></svg><span id="micLabel">Dictate</span></button>
+          </div>
+          <textarea id="notes" rows="3" maxlength="600" placeholder="Any UK size 8–12 works. Ask about delivery today. Or tell us which models, colours or quantities you need."></textarea>
+          <small id="dictation" role="status"></small>
+        </div>
+        <label>Minimum (₹)<input id="budget-min" type="number" min="1" max="9999999" placeholder="No minimum"></label>
+        <label>Maximum (₹)<input id="budget-max" type="number" min="1" max="9999999" placeholder="No limit"></label>
+        <label>Alert me below (₹)<input id="budget-below" type="number" min="1" max="9999999" placeholder="e.g. 290"></label>
+        <small>Optional · Enter firm limits here. We’ll flag matching in-stock deals below your alert price for review. No automatic purchases.</small>
+      </div>
       <button class="main" id="find">Find shops</button>
     </form>
     <p class="where"><button class="link" id="here" type="button">Use my location</button> <button class="link" id="onmap" type="button" aria-expanded="false" aria-controls="mapbox">Pick on the map</button></p>
@@ -55,6 +69,7 @@
         </label>
         <p id="online"></p>
       </div>
+      <p id="priority" role="status" hidden></p>
       <div id="best" class="best" hidden></div>
     </div>
     <p id="message" class="message" aria-live="polite" hidden></p>
