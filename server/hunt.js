@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { config, log, phoneReady } from './config.js';
+import { config, log, friendly, phoneReady } from './config.js';
 import { decide, readJson } from './sarvam.js';
 import { LANGS, languagesFor, line } from './languages.js';
 import { locate, findStores, fillIn } from './stores.js';
@@ -25,6 +25,16 @@ const ledger = (() => {
     return { calls: [], never: [] };
   }
 })();
+// searches and conversations are kept for a week, then deleted
+const WEEK = 7 * 864e5;
+export function tidy() {
+  for (const [i, h] of hunts) if (Date.now() - h.createdAt > 6 * 36e5 && !h.listenerCount('change') && !['searching', 'calling'].includes(h.state)) hunts.delete(i);
+  for (const f of fs.readdirSync(DIR)) {
+    const file = path.join(DIR, f);
+    if (Date.now() - fs.statSync(file).mtimeMs > WEEK) fs.rmSync(file);
+  }
+}
+setInterval(() => { try { tidy(); } catch (e) { log('tidy:', e.message); } }, 36e5).unref();
 const saveLedger = () => {
   ledger.calls = ledger.calls.filter(c => Date.now() - c.at < 2 * 864e5);
   fs.writeFileSync(LEDGER, JSON.stringify(ledger), { mode: 0o600 });
@@ -137,7 +147,7 @@ export async function createHunt({ product, area, at, radiusKm, lang }) {
     }).catch(e => log('websites:', e.message));
   })().catch(e => {
     log('hunt:', e.message);
-    Object.assign(h, { state: 'stuck', message: e.message.split('\n')[0].slice(0, 200) });
+    Object.assign(h, { state: 'stuck', message: friendly(e) });
     changed(h);
   });
   return h;

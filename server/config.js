@@ -10,6 +10,7 @@ try {
 const E = process.env;
 export const config = {
   port: +E.PORT || 8787,
+  bind: E.BIND || '127.0.0.1', // only the web server in front (Caddy) can reach the app
   publicHost: E.PUBLIC_HOST || '',
   dataDir: E.DATA_DIR || path.join(ROOT, 'data'),
   sarvamKey: E.SARVAM_API_KEY || '',
@@ -42,5 +43,7 @@ export const phoneReady = () => {
   const v = config.voicelink;
   return !!(voiceReady() && v.token && v.from && config.publicHost && config.streamKey && config.operatorCode);
 };
+// what a visitor may read when something breaks: our own plain sentences, never file paths or library errors
+export const friendly = e => (e?.name === 'Error' && !e.code && !/^[\w.]+: |\/(home|Users|api|usr)\//.test(e.message) ? e.message.split('\n')[0].slice(0, 200) : 'Something went wrong on our side. Try again.');
 export const log = (...a) => console.log(new Date().toISOString().slice(11, 23), ...a);
 fs.mkdirSync(config.dataDir, { recursive: true });

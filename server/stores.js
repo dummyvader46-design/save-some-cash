@@ -44,7 +44,7 @@ async function browse(work) {
   let browser;
   try {
     const { chromium } = await import('playwright-core');
-    browser = await chromium.launch(config.chromePath ? { executablePath: config.chromePath } : { channel: 'chrome' });
+    browser = await chromium.launch({ chromiumSandbox: true, ...(config.chromePath ? { executablePath: config.chromePath } : { channel: 'chrome' }) });
     const context = await browser.newContext({ locale: 'en-IN', viewport: { width: 1200, height: 900 } });
     await context.route('**/*', r => (['image', 'media', 'font'].includes(r.request().resourceType()) ? r.abort() : r.continue()));
     return await work(context);

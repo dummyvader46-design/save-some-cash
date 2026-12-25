@@ -40,6 +40,7 @@ test('closed doors', async () => {
   assert.equal((await fetch(base + '/%2e%2e/package.json')).status, 404);
   assert.equal((await post('/api/product', { input: 'https://example.com/x' })).status, 400);
   assert.equal((await fetch(base + '/api/hunts/../../calls/events')).status, 404);
+  assert.deepEqual(await (await post('/api/hunts', null)).json(), { error: 'Tell us what you want to buy' }); // our words, not the engine's
   const ws = new WebSocket(`ws://127.0.0.1:${port}/practice?hunt=abcdefghijkl`, { origin: 'https://evil.example' });
   assert.match((await new Promise(r => ws.on('error', r))).message, /403/);
 });

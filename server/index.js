@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { config, ROOT, log, voiceReady, phoneReady } from './config.js';
+import { config, ROOT, log, friendly, voiceReady, phoneReady } from './config.js';
 import { lookUpProduct } from './product.js';
 import { suggest, placeAt, inIndia } from './places.js';
 import { LANGS, languagesFor } from './languages.js';
@@ -15,8 +15,8 @@ import { attach, goodKey } from './phone.js';
 const WEB = path.join(ROOT, 'web');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const HEADERS = {
-  'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'permissions-policy': 'microphone=(self), geolocation=(self)',
-  'content-security-policy': "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' ws: wss:; worker-src 'self' blob:; frame-ancestors 'none'",
+  'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000', 'cross-origin-opener-policy': 'same-origin', 'referrer-policy': 'strict-origin-when-cross-origin', 'permissions-policy': 'microphone=(self), geolocation=(self)',
+  'content-security-policy': "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; worker-src 'self' blob:; frame-ancestors 'none'",
 };
 // behind our own reverse proxy the visitor is the last address it added; a visitor can't fake that one
 const ip = req => String(req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
@@ -29,17 +29,27 @@ function limit(req, what, max, ms = 36e5) {
 }
 setInterval(() => hits.forEach((a, k) => a.at(-1) < Date.now() - 36e5 && hits.delete(k)), 6e5).unref();
 // a ceiling for the whole site, so a public link can't run up the bill
-const today = {};
+// kept on disk: a restart or a deploy must not hand out the day's tries again
+const TODAY = path.join(config.dataDir, 'today.json');
+const today = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(TODAY, 'utf8'));
+  } catch {
+    return {};
+  }
+})();
 function ceiling(what, max) {
   const day = new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
   if (today[what]?.day !== day) today[what] = { day, n: 0 };
   if (today[what].n >= max) throw Object.assign(new Error("Today's free tries are used up. Come back tomorrow."), { status: 429 });
   today[what].n++;
+  fs.writeFileSync(TODAY, JSON.stringify(today), { mode: 0o600 });
 }
 const body = async req => {
   let s = '';
   for await (const c of req) if ((s += c).length > 2e4) throw Object.assign(new Error('Too long'), { status: 413 });
-  return s ? JSON.parse(s) : {};
+  const o = s ? JSON.parse(s) : {};
+  return o && typeof o === 'object' ? o : {};
 };
 const huntOr404 = i => getHunt(i) || (() => { throw Object.assign(new Error('That search is gone. Start a new one.'), { status: 404 }); })();
 const isOperator = code => {
@@ -78,7 +88,7 @@ const routes = {
     limit(req, 'call', 60);
     const b = await body(req), h = huntOr404(i);
     if (!isOperator(b.code)) throw Object.assign(new Error('Real calls need the operator code. You can still play the shopkeeper yourself.'), { status: 403 });
-    const name = String(b.name || '').trim().slice(0, 80);
+    const name = String(b.name || '').replace(/[\p{C}\s<>{}[\]]+/gu, ' ').trim().slice(0, 80);
     if (name) h.product.name = name; // they may have corrected what we ask for
     callShops(h, [].concat(b.shopIds || [])).catch(e => log('calls:', e.message));
     return { ok: true };
@@ -86,7 +96,8 @@ const routes = {
 };
 const withLangs = p => ({ ...p, langs: languagesFor(p.state) });
 function cleanProduct(p = {}) {
-  const title = String(p.title || '').trim().slice(0, 300), name = String(p.name || '').trim().slice(0, 80);
+  const clean = (s, n) => String(s || '').replace(/[\p{C}\s<>{}[\]]+/gu, ' ').trim().slice(0, n); // it goes into the agent's instructions: one plain line
+  const title = clean(p.title, 300), name = clean(p.name, 80);
   if (!title || !name) throw new Error('Tell us what you want to buy');
   const n = Math.round(+p.onlinePrice);
   return { title, name, onlinePrice: n > 0 && n < 1e7 ? n : null, image: /^https:/.test(p.image) ? String(p.image).slice(0, 500) : '', source: ['Amazon', 'Flipkart'].includes(p.source) ? p.source : 'typed' };
@@ -115,6 +126,8 @@ const server = http.createServer(async (req, res) => {
     const ev = url.pathname.match(/^\/api\/hunts\/([\w-]+)\/events$/);
     if (ev && req.method === 'GET') {
       const h = huntOr404(ev[1]);
+      if (watching >= 300) return send(503, '{"error":"Very busy right now. Try again in a minute."}');
+      watching++;
       res.writeHead(200, { ...HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
       let t = null;
       const push = () => (t ||= setTimeout(() => ((t = null), res.write(`data: ${JSON.stringify(view(h))}\n\n`)), 80));
@@ -122,7 +135,7 @@ const server = http.createServer(async (req, res) => {
       h.setMaxListeners(200);
       h.on('change', push);
       const beat = setInterval(() => res.write(': \n\n'), 20000);
-      return req.on('close', () => (h.off('change', push), clearInterval(beat), clearTimeout(t)));
+      return req.on('close', () => (watching--, h.off('change', push), clearInterval(beat), clearTimeout(t)));
     }
     if (url.pathname.startsWith('/api/')) {
       const m = url.pathname.match(/^\/api\/hunts\/([\w-]+)(\/\w+)$/);
@@ -136,12 +149,12 @@ const server = http.createServer(async (req, res) => {
     if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, 'Not found', 'text/plain');
     send(200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');
   } catch (e) {
-    if (!e.status && !(e instanceof SyntaxError)) log(req.method, url.pathname, e.message);
-    if (!res.headersSent) send(e.status || 400, JSON.stringify({ error: e instanceof SyntaxError ? 'Bad request' : e.message.slice(0, 200) }));
+    if (!e.status && !(e instanceof SyntaxError)) log(req.method, url.pathname.slice(0, 80), e.message);
+    if (!res.headersSent) send(e.status || 400, JSON.stringify({ error: e instanceof SyntaxError ? 'Bad request' : friendly(e) }));
   }
 });
 
-let live = 0;
+let live = 0, watching = 0;
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://x');
@@ -180,6 +193,6 @@ server.on('upgrade', (req, socket, head) => {
   refuse('404 Not Found');
 });
 if (config.tts === 'google' && voiceReady()) wake().then(() => log('voice ready'), e => log('voice:', e.message));
-server.listen(config.port, () => log(`Save Some Cash on http://localhost:${config.port} | voice ${voiceReady() ? 'on' : 'off'} | phone ${phoneReady() ? (config.testPhone ? 'on, test phone only' : 'on') : 'off'}`));
+server.listen(config.port, config.bind, () => log(`Save Some Cash on http://localhost:${config.port} | voice ${voiceReady() ? 'on' : 'off'} | phone ${phoneReady() ? (config.testPhone ? 'on, test phone only' : 'on') : 'off'}`));
 process.on('unhandledRejection', e => log('unhandled:', e?.message));
 export { server };

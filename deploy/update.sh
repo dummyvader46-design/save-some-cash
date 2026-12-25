@@ -12,7 +12,7 @@ new=$(git rev-parse origin/main); now=$(git rev-parse HEAD)
 curl -s "127.0.0.1:${PORT:-8787}/health" | grep -qE '"(calls|busy)":[1-9]' && exit 0
 reject() { echo "$new" > "$HOME/.bad-commit"; echo "not deployed: $1"; exit 1; }
 rm -rf "$HOME/next" "$HOME/before"; git worktree prune; git worktree add -q --detach "$HOME/next" "$new"
-(cd "$HOME/next" && npm ci --silent && env -i PATH="$PATH" HOME="$HOME/next" npm test > "$HOME/test.log" 2>&1) || reject "tests failed, see ~/test.log"
+(cd "$HOME/next" && npm ci --ignore-scripts --silent && env -i PATH="$PATH" HOME="$HOME/next" npm test > "$HOME/test.log" 2>&1) || reject "tests failed, see ~/test.log"
 # everything is ready in next/: swap it in, so visitors only see a restart
 swap() { git reset -q --hard "$1"; mv node_modules "$3"; mv "$2" node_modules; systemctl --user restart save-some-cash; }
 swap "$new" "$HOME/next/node_modules" "$HOME/before"

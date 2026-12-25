@@ -85,7 +85,7 @@ npm test                    # free: uses stand-ins for Sarvam and the phone line
 
 ## Being a good caller
 
-Calls go out only in shop hours, at most twice a day to a shop, with a daily cap, and never again to a shop that says "don't call". Only someone with the operator code can start real calls. Calls are not recorded; transcripts stay on the server.
+Calls go out only in shop hours, at most twice a day to a shop, with a daily cap, and never again to a shop that says "don't call". Only someone with the operator code can start real calls. Calls are not recorded; transcripts stay on the server and are deleted after a week.
 
 ## Deploying
 

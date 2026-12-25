@@ -24,7 +24,7 @@ chmod 750 /home/cash
 loginctl enable-linger cash
 as() { sudo -u cash -H env XDG_RUNTIME_DIR="/run/user/$(id -u cash)" bash -c "cd ~; $1"; }
 [ -d /home/cash/app ] || as "git clone -q '$repo' app"
-as "cd app && npm ci --omit=dev --silent"
+as "cd app && npm ci --omit=dev --ignore-scripts --silent"
 [ -f /home/cash/app/.env ] || as "umask 077; sed -e 's/^PUBLIC_HOST=.*/PUBLIC_HOST=$host/' -e \"s/^STREAM_KEY=.*/STREAM_KEY=\$(openssl rand -hex 24)/\" -e \"s/^OPERATOR_CODE=.*/OPERATOR_CODE=\$(openssl rand -hex 6)/\" app/.env.example > app/.env"
 
 printf '%s {\n\tencode gzip\n\treverse_proxy 127.0.0.1:8787\n}\n' "$host" > /etc/caddy/Caddyfile
