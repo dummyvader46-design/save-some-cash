@@ -139,7 +139,7 @@ export class Call extends EventEmitter {
     this.sure = this.quotes.length;
     const said = prices(text, Math.max(100, (this.facts.onlinePrice || 0) * 0.3));
     this.quotes.push(...said.filter(n => !this.facts.onlinePrice || n < this.facts.onlinePrice * 3));
-    const incomplete = this.lang === 'hi-IN' && !said.length && prices(text, 1).some(n => n >= 20 && n < 100);
+    const incomplete = !said.length && prices(text, 1).some(n => n >= 20 && n < 100);
     this.unsure = incomplete || unclearPrice(text) || (said.length > 0 && this.quotes.length === this.sure);
     if (this.quotes.length > this.sure) this.emit('quote', this.quotes.at(-1));
     this.push('shop', text);

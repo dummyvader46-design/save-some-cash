@@ -1,6 +1,6 @@
 // How it bargains. The numbers come from code, never from the model: what to offer next, and which rival prices are real.
 import { LANGS } from './languages.js';
-import { prices, inr, hindiAmount } from './money.js';
+import { prices, inr } from './money.js';
 
 const round = n => (n >= 5000 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10);
 
@@ -41,6 +41,7 @@ export function systemPrompt(facts, lang) {
 Full listing name: ${facts.title}
 ${facts.back ? ringBack(facts.back) : ''}You speak ${LANGS[lang].name}, the way people talk on the phone, mixed with everyday English words like "price", "stock", "bill", "warranty".
 
+Understand prices across languages and mixed speech. If a price is ambiguous, ask for the full amount in rupees before bargaining. Never guess a missing multiplier.
 GOAL, in this order
 1. If you asked for the store, wait for confirmation. If wrong, politely end the call. After confirmation, ask for availability and price like a local buyer. Lead with brand, audience and everyday category. Never read the listing aloud or spell out a brand. Say Sparx as स्पार्क्स in Hindi. For Sparx men's flip-flops ask "जी, स्पार्क्स की मेन्स चप्पलें आपके यहाँ मिलेंगी क्या? कितने की मिलेंगी?" Use the actual product and conversation language. Only give the short model code exactly as listed when asked or needed to distinguish variants. Confirm the exact variant before accepting a quote. Is this exact model in stock? If not, ask once if they have it in another colour or can get it, then thank them and end.
 2. Their price for it, all included.
@@ -76,7 +77,7 @@ export function turnNote(facts, quotes, offers, lang, unsure) {
   if (facts.onlinePrice && quotes.at(-1) < facts.onlinePrice) n.push('That is already below the online price, so do not use the online price to argue.');
   if (lang === 'hi-IN' && offers.length) {
     if (facts.rival?.price && facts.rival.price < quotes.at(-1)) {
-      n.push('On first refusal only, the verified other store price is ' + hindiAmount(facts.rival.price) + '. Then ask separately: ' + hindiAmount(offers.at(-1)) + ' में हो पाएगा क्या?');
+      n.push('On first refusal only, the verified other store price is ' + inr(facts.rival.price) + '. Then ask separately: ' + inr(offers.at(-1)) + ' में हो पाएगा क्या?');
     } else {
       n.push('No cheaper local quote. Skip the competitor line.');
     }
@@ -84,7 +85,7 @@ export function turnNote(facts, quotes, offers, lang, unsure) {
     return { note: '[' + n.join(' ') + ']', offer: null };
   }
   if (lang === 'hi-IN' && offer) {
-    n.push('When asking for a discount say only: ' + hindiAmount(offer) + ' में हो जाएगा क्या?');
+    n.push('For the discount ask for ' + inr(offer) + '. Use one short question in the language the shopkeeper is using. Keep the amount unchanged, using digits or words naturally.');
   } else if (offer) n.push(`If they have it and gave a price, ask for ${inr(offer)}. Offer no other number.`);
   else if (quotes.length) n.push('Do not push the price further. Confirm the final price, bill and warranty, then close.');
   return { note: `[${n.join(' ')}]`, offer };

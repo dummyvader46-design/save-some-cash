@@ -49,11 +49,3 @@ export function prices(text, min = 100) {
   return out;
 }
 export const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
-
-export function hindiAmount(n) {
-  if (n < 100) return HI[n];
-  const scale = n >= 100000 ? 100000 : n >= 1000 ? 1000 : 100;
-  const unit = scale === 100000 ? 'लाख' : scale === 1000 ? 'हज़ार' : 'सौ';
-  const rest = n % scale;
-  return [hindiAmount(Math.floor(n / scale)), unit, rest && hindiAmount(rest)].filter(Boolean).join(' ');
-}
