@@ -27,6 +27,8 @@ export const config = {
   operatorCode: E.OPERATOR_CODE || '',
   testPhone: E.TEST_PHONE || '',
   dailyCallCap: +(E.DAILY_CALL_CAP || 30),
+  dailyTalks: +(E.DAILY_TALKS || 40), // browser conversations, all visitors together
+  dailySearches: +(E.DAILY_SEARCHES || 200),
   callHours: E.CALL_HOURS || '10:30-20:30',
   storeSource: E.STORE_SOURCE || 'browser',
   placesKey: E.GOOGLE_PLACES_KEY || '',

@@ -30,7 +30,7 @@ No phone needed to try it: **play the shopkeeper** in the browser and let it bar
 
 | Product | What it does here | Code |
 | --- | --- | --- |
-| Saaras v4 (realtime) | Hears the shopkeeper in any language, written in Roman letters | [server/voice/stt.js](server/voice/stt.js) |
+| Saaras v4 (realtime) | Hears the shopkeeper, code-mixed or not, written in Roman letters | [server/voice/stt.js](server/voice/stt.js) |
 | Sarvam 105B Conversations | Writes each reply during the call | [server/sarvam.js](server/sarvam.js) |
 | Sarvam 105B | Reads the finished call into stock, price, bill, warranty | [server/hunt.js](server/hunt.js) |
 | Sarvam Prism | Has the speaker finished? Are we on hold? What kind of shop sells this? | [server/voice/turns.js](server/voice/turns.js) |
@@ -45,7 +45,7 @@ Set up for Hindi, English, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punja
 You need Node 22 or newer, Google Chrome, and a [Sarvam API key](https://indus.sarvam.ai).
 
 ```bash
-git clone <this repo> && cd save-some-cash
+git clone https://github.com/dummyvader46-design/save-some-cash && cd save-some-cash
 npm install
 cp .env.example .env        # put your SARVAM_API_KEY in it
 git config core.hooksPath .githooks
@@ -64,4 +64,4 @@ Calls go out only in shop hours, at most twice a day to a shop, with a daily cap
 
 ## Deploying
 
-The server checks `main` every minute, runs the tests, and goes live only if they pass ([deploy/update.sh](deploy/update.sh)). GitHub holds no server login and no keys.
+[deploy/setup.sh](deploy/setup.sh) turns a fresh Ubuntu server into a running site with HTTPS. After that the server checks `main` every minute, runs the tests, and goes live only if they pass ([deploy/update.sh](deploy/update.sh)). GitHub holds no server login and no keys.

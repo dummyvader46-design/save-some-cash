@@ -26,6 +26,14 @@ function limit(req, what, max, ms = 36e5) {
   hits.set(k, [...a, now]);
 }
 setInterval(() => hits.forEach((a, k) => a.at(-1) < Date.now() - 36e5 && hits.delete(k)), 6e5).unref();
+// a ceiling for the whole site, so a public link can't run up the bill
+const today = {};
+function ceiling(what, max) {
+  const day = new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
+  if (today[what]?.day !== day) today[what] = { day, n: 0 };
+  if (today[what].n >= max) throw Object.assign(new Error("Today's free tries are used up. Come back tomorrow."), { status: 429 });
+  today[what].n++;
+}
 const body = async req => {
   let s = '';
   for await (const c of req) if ((s += c).length > 2e4) throw Object.assign(new Error('Too long'), { status: 413 });
@@ -56,6 +64,7 @@ const routes = {
     if (!String(b.area || '').trim()) throw new Error('Tell us your area');
     const area = String(b.area).slice(0, 120);
     const at = inIndia(b.at) ? { label: area, lat: b.at.lat, lng: b.at.lng, state: String(b.at.state || '') } : null; // picked from the list or the map
+    ceiling('search', config.dailySearches);
     return view(await createHunt({ product, area, at, radiusKm: b.radiusKm, lang: b.lang }));
   },
   'POST /api/practice': async req => {
@@ -137,6 +146,11 @@ server.on('upgrade', (req, socket, head) => {
     }
     if (from !== req.headers.host || !h || !voiceReady()) return refuse('403 Forbidden');
     if (live >= 6 || h.practising) return refuse('503 Busy');
+    try {
+      ceiling('talk', config.dailyTalks);
+    } catch {
+      return refuse('429 Too Many Requests');
+    }
     return go(ws => {
       h.practising = true;
       const say = o => ws.readyState === 1 && ws.send(JSON.stringify(o));
