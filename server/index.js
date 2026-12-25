@@ -75,7 +75,7 @@ const routes = {
     return view(practiceHunt(cleanProduct(b.product), b.lang));
   },
   'POST /api/hunts/:id/call': async (req, i) => {
-    limit(req, 'call', 10);
+    limit(req, 'call', 60);
     const b = await body(req), h = huntOr404(i);
     if (!isOperator(b.code)) throw Object.assign(new Error('Real calls need the operator code. You can still play the shopkeeper yourself.'), { status: 403 });
     const name = String(b.name || '').trim().slice(0, 80);

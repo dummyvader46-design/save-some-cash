@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
-let status = {}, product = null, hunt = null, open = null, events = null, picked = new Set(), touched = false;
+let status = {}, product = null, hunt = null, open = null, events = null, page = 0;
 
 async function api(path, data) {
   const r = await fetch(path, data ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : {});
@@ -129,7 +129,7 @@ function drawShops(h) {
   for (const s of h.shops) {
     if (!s.lat) continue;
     const live = ['ringing', 'talking', 'reading'].includes(s.state), win = h.best?.shopId === s.id;
-    const m = L.marker([s.lat, s.lng], { icon: dot(`pin${win ? ' win' : live ? ' busy' : picked.has(s.id) ? '' : ' off'}${s.id === open ? ' open' : ''}`, 18), title: s.name, alt: s.name, zIndexOffset: win || live ? 500 : 0 });
+    const m = L.marker([s.lat, s.lng], { icon: dot(`pin${win ? ' win' : live ? ' busy' : s.phone && s.fits !== false ? '' : ' off'}${s.id === open ? ' open' : ''}`, 18), title: s.name, alt: s.name, zIndexOffset: win || live ? 500 : 0 });
     m.on('click', () => { open = s.id; show(hunt); });
     shopPins.addLayer(m);
   }
@@ -151,7 +151,7 @@ async function readProduct() {
 }
 function follow(h) {
   events?.close();
-  picked = new Set(); touched = false; open = null;
+  open = null; page = 0;
   show(h);
   $('result').hidden = false;
   events = new EventSource(`/api/hunts/${h.id}/events`);
@@ -174,7 +174,8 @@ $('practice').onclick = () => busy($('practice'), 'getting ready…', async () =
   await talk();
 });
 
-const LABEL = { ready: 'Ready to call', 'no phone': 'No phone number listed', ringing: 'Ringing', talking: 'On the call', reading: 'Noting the price', done: 'Call finished', 'no answer': 'No answer' };
+const PER_PAGE = 8, BUSY = ['queued', 'ringing', 'talking', 'reading'];
+const LABEL = { ready: '', queued: 'Next in line', 'no phone': 'No phone number listed', ringing: 'Ringing', talking: 'On the call', reading: 'Noting the price', done: 'Call finished', 'no answer': 'No answer' };
 // not a shopkeeper yet, or never
 const WAITING = { menu: 'A phone menu answered, picking an option', queue: 'On hold, waiting for a person', bot: 'A bot answered, asking for a person', screener: 'Call screening, waiting for a person' };
 const ENDED = { gone: 'Phone busy or switched off', voicemail: 'Went to voicemail', 'nobody came on': 'Only a recording answered', 'only a bot': 'Only a bot answered' };
@@ -191,7 +192,34 @@ function detail(s) {
   if (r.warranty) bits.push('warranty');
   return [bits.filter(Boolean).join(', '), r.note].filter(Boolean).join('. ');
 }
+const toCall = h => h.shops.filter(s => !s.practice && s.phone && s.fits !== false && ['ready', 'no answer', 'skipped'].includes(s.state));
+const away = (text, href) => Object.assign(el('a', '', text), { href, onclick: e => e.stopPropagation(), ...(href.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' }) });
+const nice = n => n.replace(/^(\+91)(\d{5})(\d{5})$/, '$1 $2 $3');
+function shopRow(s, win) {
+  const row = el('div', `shop${s.id === open ? ' open' : ''}${win ? ' win' : ''}`);
+  const sub = el('span', 'sub', s.practice ? '' : `${s.km} km${s.rating ? ` · ${s.rating}★` : ''}`);
+  const said = detail(s);
+  if (said) sub.append(s.practice ? '' : ' · ', el('span', ['ringing', 'talking'].includes(s.state) ? 'live' : '', said));
+  row.append(el('strong', '', s.name), el('span', 'price', s.result?.final_price ? inr(s.result.final_price) : ''), sub);
+  if (!s.practice) {
+    const links = el('span', 'links');
+    if (s.phone) links.append(away(nice(s.phone), `tel:${s.phone}`));
+    if (/^https?:/.test(s.website)) links.append(away('Website', s.website));
+    if (/^https:/.test(s.url)) links.append(away('Map', s.url));
+    row.append(links);
+    if (s.phone) {
+      const c = el('button', 'callone', BUSY.includes(s.state) ? 'Calling…' : s.result ? 'Call again' : 'Call');
+      c.disabled = !status.phone || BUSY.includes(s.state);
+      c.setAttribute('aria-label', `Call ${s.name}`);
+      c.onclick = e => { e.stopPropagation(); open = s.id; ringShops([s.id]); };
+      row.append(c);
+    }
+  }
+  row.onclick = () => { open = s.id; show(hunt); };
+  return row;
+}
 function show(h) {
+  const found = hunt?.id === h.id && hunt.state === 'searching' && h.state === 'found';
   hunt = h;
   if (!spot && h.place?.lat) { spot = h.place; if (map) drawSpot(true); }
   $('message').hidden = !h.message;
@@ -199,30 +227,36 @@ function show(h) {
   const b = h.best;
   $('best').hidden = !b;
   if (b) $('best').replaceChildren(el('span', '', `Best: ${b.name}`), el('b', '', inr(b.price)), el('span', '', b.saved > 0 ? `${inr(b.saved)} less than online` : b.bargained > 0 ? `${inr(b.bargained)} bargained off` : 'online is still cheaper or the same'));
-  if (!touched) h.shops.filter(s => s.state === 'ready' && !s.practice && s.fits !== false).slice(0, 5).forEach(s => picked.add(s.id));
+  const list = h.shops.filter(s => !s.practice);
   const live = h.shops.find(s => s.state === 'talking');
-  if (live && (!open || h.shops.find(s => s.id === open)?.state !== 'talking')) open = live.id;
-  $('shops').replaceChildren(...h.shops.map(s => {
-    const row = el('div', `shop${s.id === open ? ' open' : ''}${b?.shopId === s.id ? ' win' : ''}`);
-    const box = Object.assign(el('input'), { type: 'checkbox', checked: picked.has(s.id), disabled: !s.phone || h.state === 'calling', hidden: !!s.practice });
-    box.setAttribute('aria-label', `Call ${s.name}`);
-    box.onclick = e => { e.stopPropagation(); touched = true; box.checked ? picked.add(s.id) : picked.delete(s.id); show(hunt); };
-    const name = el('strong', '', s.name);
-    const sub = el('span', 'sub');
-    sub.append(el('span', ['ringing', 'talking'].includes(s.state) ? 'live' : '', detail(s)));
-    if (!s.practice) sub.append(` · ${s.km} km${s.rating ? ` · ${s.rating}★` : ''}`);
-    row.append(box, name, el('span', 'price', s.result?.final_price ? inr(s.result.final_price) : ''), sub);
-    row.onclick = () => { open = s.id; show(hunt); };
-    return row;
+  if (live && (!open || h.shops.find(s => s.id === open)?.state !== 'talking')) {
+    open = live.id;
+    if (!live.practice) page = Math.floor(list.indexOf(live) / PER_PAGE);
+  }
+  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+  page = Math.min(page, pages - 1);
+  const shown = [...h.shops.filter(s => s.practice), ...list.slice(page * PER_PAGE, (page + 1) * PER_PAGE)];
+  $('shops').replaceChildren(...shown.map(s => shopRow(s, b?.shopId === s.id)));
+  $('pages').hidden = pages < 2;
+  $('pages').replaceChildren(...Array.from({ length: pages }, (_, i) => {
+    const p = el('button', i === page ? 'on' : '', i + 1);
+    p.setAttribute('aria-label', `Page ${i + 1}`);
+    if (i === page) p.setAttribute('aria-current', 'page');
+    p.onclick = () => { page = i; show(hunt); $('callbar').scrollIntoView({ block: 'nearest' }); };
+    return p;
   }));
-  const real = h.shops.some(s => s.phone);
-  $('callbar').hidden = !real || h.state === 'calling';
+  const callable = list.filter(s => s.phone), rest = toCall(h);
+  $('callbar').hidden = !callable.length;
+  $('found').textContent = `${list.length} shops, ${callable.length} with a phone number`;
   $('codebox').hidden = !status.phone;
-  $('call').disabled = !status.phone || !picked.size;
-  $('call').textContent = `Call ${picked.size} shop${picked.size === 1 ? '' : 's'}`;
-  $('callnote').textContent = !status.phone ? 'The phone line is not connected on this server yet.' : status.test ? 'Test mode: every call rings the test phone, not the shop.' : 'These are real calls to real shops.';
+  $('callall').disabled = !status.phone || !rest.length;
+  $('callall').textContent = h.state === 'calling' && !rest.length ? 'Calling…' : `Call all ${rest.length || ''}`.trim();
+  const unlikely = callable.filter(s => s.fits === false).length;
+  $('callnote').textContent = !status.phone ? 'The phone line is not connected yet, so the Call buttons are off. You can still ring a shop yourself.'
+    : `${status.test ? 'Test mode: every call rings the test phone, not the shop.' : 'These are real calls to real shops.'}${unlikely ? ` Call all skips ${unlikely} that may not sell this.` : ''}`;
   drawShops(h);
   drawLines();
+  if (found && h.shops.length) $('callbar').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function drawLines() {
   const s = hunt.shops.find(x => x.id === open);
@@ -233,11 +267,16 @@ function drawLines() {
   box.replaceChildren(...s.lines.map(l => el('div', `l ${l.who}`, l.text)));
   if (stuck) box.scrollTop = box.scrollHeight;
 }
-$('call').onclick = async () => {
+async function ringShops(shopIds) {
   fail();
+  if (!$('code').value) { $('code').focus(); return fail(new Error('Enter the operator code first. Calls ring real shops.')); }
   try {
-    await api(`/api/hunts/${hunt.id}/call`, { shopIds: [...picked], code: $('code').value, name: $('name').value });
+    await api(`/api/hunts/${hunt.id}/call`, { shopIds, code: $('code').value, name: $('name').value });
   } catch (e) { fail(e); $('error').scrollIntoView({ block: 'center' }); }
+}
+$('callall').onclick = () => {
+  const ids = toCall(hunt).map(s => s.id);
+  if (confirm(`Call ${ids.length} shop${ids.length === 1 ? '' : 's'} now?`)) ringShops(ids);
 };
 
 // ---- talk to it from the browser ----

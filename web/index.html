@@ -59,12 +59,14 @@
     <p id="message" class="message" aria-live="polite" hidden></p>
     <div class="columns">
       <div>
-        <div id="shops" class="shops"></div>
         <div id="callbar" class="callbar" hidden>
+          <h2 id="found"></h2>
           <label id="codebox">Operator code <input id="code" type="password" autocomplete="off"></label>
-          <button class="main" id="call"></button>
+          <button class="main" id="callall"></button>
           <p id="callnote" class="small"></p>
         </div>
+        <div id="shops" class="shops"></div>
+        <nav id="pages" class="pages" aria-label="Pages of shops" hidden></nav>
       </div>
       <aside id="talk" class="talk">
         <div class="talkhead"><h2 id="who">Conversation</h2></div>

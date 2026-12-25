@@ -16,7 +16,7 @@ before(async () => {
   dir = fs.mkdtempSync(os.tmpdir() + '/ssc-');
   fs.mkdirSync(dir + '/hunts');
   const shop = (id, name, phone) => ({ id, name, phone, km: 1, rating: 4.5, state: 'ready', lines: [], result: null });
-  fs.writeFileSync(dir + '/hunts/abcdefghijkl.json', JSON.stringify({ id: 'abcdefghijkl', product: { title: 'iPhone 16', name: 'iPhone 16', onlinePrice: 69900, source: 'Amazon' }, radiusKm: 5, lang: 'hi-IN', state: 'found', message: '', place: null, shops: [shop('a', 'Alpha', '+919000000001'), shop('b', 'Beta', '+919000000002'), shop('c', 'Gone', '+919000000003')] }));
+  fs.writeFileSync(dir + '/hunts/abcdefghijkl.json', JSON.stringify({ id: 'abcdefghijkl', product: { title: 'iPhone 16', name: 'iPhone 16', onlinePrice: 69900, source: 'Amazon' }, radiusKm: 5, lang: 'hi-IN', state: 'found', message: '', place: null, shops: [shop('a', 'Alpha', '+919000000001'), shop('b', 'Beta', '+919000000002'), shop('c', 'Gone', '+919000000003'), shop('d', 'Delta', '+919000000004')] }));
   Object.assign(process.env, { PORT: port, DATA_DIR: dir, SARVAM_API_KEY: 'x', TTS_PROVIDER: 'sarvam', SARVAM_HTTP: `http://127.0.0.1:${S.port}`, SARVAM_WS: `ws://127.0.0.1:${S.port}`, VOICELINK_API_URL: `http://127.0.0.1:${C.port}`, VOICELINK_API_TOKEN: 't', VOICELINK_NUMBER: '+910000000000', RING_MS: '1500', PUBLIC_HOST: 'x.test', STREAM_KEY: 'k', OPERATOR_CODE: 'open', TEST_PHONE: '', CALL_HOURS: '00:00-24:00' });
   base = `http://127.0.0.1:${port}`;
   const { server } = await import('../server/index.js');
@@ -42,8 +42,6 @@ test('closed doors', async () => {
   assert.equal((await fetch(base + '/api/hunts/../../calls/events')).status, 404);
   const ws = new WebSocket(`ws://127.0.0.1:${port}/practice?hunt=abcdefghijkl`, { origin: 'https://evil.example' });
   assert.match((await new Promise(r => ws.on('error', r))).message, /403/);
-  const h = await hunt();
-  assert.ok(!JSON.stringify(h).includes('+919000000001')); // the page never gets a full number
 });
 test('rings the shops, then rings the runner-up back with the real best price', async () => {
   const price = { a: 68000, b: 67000 };
@@ -64,6 +62,15 @@ test('rings the shops, then rings the runner-up back with the real best price', 
   assert.equal(C.dialled.length, 4);
   await until(() => C.closed === 3, 2000, 'hang-ups');
   assert.ok(C.frames.length > 20 && C.frames.every(n => n === 160)); // steady 20 ms frames
+});
+test('one shop at a time: a second Call joins in, and nobody is rung back', async () => {
+  const n = C.dialled.length;
+  C.onDial = () => 'busy';
+  await post('/api/hunts/abcdefghijkl/call', { shopIds: ['c'], code: 'open' });
+  await post('/api/hunts/abcdefghijkl/call', { shopIds: ['d'], code: 'open' });
+  await until(() => C.dialled.length === n + 2, 1000, 'both at once');
+  await until(async () => (await hunt()).state === 'finished', 5000);
+  assert.equal(C.dialled.length, n + 2);
 });
 test('play the shopkeeper', async () => {
   const n = S.stt.length;
@@ -86,7 +93,6 @@ test('other AI agents: old and new MCP clients, plain JSON, and no ringing witho
   assert.equal((await old('tools/list')).result.tools.length, 4);
   const r = (await old('tools/call', { name: 'get_search', arguments: { search_id: id } })).result;
   assert.equal(r.structuredContent.best.price, 66000);
-  assert.ok(!r.content[0].text.includes('+919000000001'));
   const v = '2026-07-28', _meta = { 'io.modelcontextprotocol/protocolVersion': v, 'io.modelcontextprotocol/clientCapabilities': {} };
   const now = (method, params = {}, h = {}) => post('/mcp', { jsonrpc: '2.0', id: 1, method, params: { ...params, _meta } }, { 'mcp-protocol-version': v, 'mcp-method': method, ...h });
   assert.equal((await (await now('server/discover')).json()).result.resultType, 'complete');
@@ -96,7 +102,7 @@ test('other AI agents: old and new MCP clients, plain JSON, and no ringing witho
   assert.ok(talk.result.structuredContent.lines.length > 2);
   assert.equal((await fetch(base + '/mcp')).status, 405);
   assert.equal((await post('/mcp', { jsonrpc: '2.0', id: 1, method: 'ping' }, { origin: 'https://evil.example' })).status, 403);
-  const n = C.dialled.length, ring = { search_id: id, shop_ids: ['c'] };
+  const n = C.dialled.length, ring = { search_id: id, shop_ids: ['d'] };
   assert.equal((await old('tools/call', { name: 'call_shops', arguments: ring })).result.isError, true);
   assert.equal((await post('/api/v1/call_shops', ring, { authorization: 'Bearer wrong' })).status, 401);
   assert.equal(C.dialled.length, n);

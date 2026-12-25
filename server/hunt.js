@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import { config, log, phoneReady } from './config.js';
 import { decide, readJson } from './sarvam.js';
 import { LANGS, languagesFor, line } from './languages.js';
-import { locate, findStores } from './stores.js';
+import { locate, findStores, fillIn } from './stores.js';
 import { Call, prepare } from './voice/call.js';
 import { dial } from './phone.js';
 import { prices } from './money.js';
@@ -66,18 +66,23 @@ export async function rankByFit(shops, title) {
   return shops.map((s, i) => ({ ...s, fits: (a?.[`s${i}`]?.noul ?? rule(s)) >= 0.45 })).sort((x, y) => !!y.phone - !!x.phone || y.fits - x.fits);
 }
 
+const BUSY = ['queued', 'ringing', 'talking', 'reading'];
 export const getHunt = i => {
   if (!hunts.has(i) && /^[\w-]{12}$/.test(i)) {
     try {
-      hunts.set(i, Object.assign(new EventEmitter(), JSON.parse(fs.readFileSync(path.join(DIR, i + '.json'), 'utf8'))));
+      const h = Object.assign(new EventEmitter(), JSON.parse(fs.readFileSync(path.join(DIR, i + '.json'), 'utf8')));
+      // the server restarted during a call: that call is over
+      for (const s of h.shops) if (BUSY.includes(s.state)) s.state = s.result ? 'done' : 'ready';
+      if (h.state === 'calling') h.state = 'finished';
+      hunts.set(i, h);
     } catch {}
   }
   return hunts.get(i);
 };
-// what the page may see: never a full phone number
+// what the page and the agents see. Shop numbers are the ones on their public listing
 export const view = h => ({
   id: h.id, product: h.product, place: h.place, radiusKm: h.radiusKm, lang: h.lang, state: h.state, message: h.message, best: best(h),
-  shops: h.shops.map(({ phone, ...s }) => ({ ...s, phone: phone && phone.slice(0, 5) + '•••••' + phone.slice(-3) })),
+  shops: h.shops,
 });
 const changed = h => {
   h.emit('change');
@@ -105,10 +110,16 @@ export async function createHunt({ product, area, at, radiusKm, lang }) {
     h.message = `Reading the map for ${kind}`;
     changed(h);
     const found = await findStores(kind, place, h.radiusKm);
-    h.shops = (await rankByFit(found.slice(0, 20), h.product.title)).map(s => ({ id: id(), ...s, state: s.phone ? 'ready' : 'no phone', lines: [], result: null }));
+    h.shops = (await rankByFit(found.slice(0, 30), h.product.title)).map(s => ({ id: id(), ...s, state: s.phone ? 'ready' : 'no phone', lines: [], result: null }));
     h.state = 'found';
     h.message = h.shops.length ? '' : 'No shops found in this radius. Try a wider one.';
     changed(h);
+    fillIn(h.shops, (s, { website, phone }) => {
+      if (phone && h.shops.some(x => x !== s && x.phone === phone)) phone = '';
+      Object.assign(s, { website, phone: s.phone || phone });
+      if (s.state === 'no phone' && s.phone) s.state = 'ready';
+      changed(h);
+    }).catch(e => log('websites:', e.message));
   })().catch(e => {
     log('hunt:', e.message);
     Object.assign(h, { state: 'stuck', message: e.message.split('\n')[0].slice(0, 200) });
@@ -205,27 +216,45 @@ export const pickedUp = (callId, transport) => {
   waiting.delete(callId);
   return w?.start(transport);
 };
+// One shop or many. Shops picked while others are being rung join the queue. Two lines at a time; one when they all ring the same
+// test phone. Only a round of several shops ends with ringing the runner-up back.
+const rounds = new WeakMap();
 export async function callShops(h, shopIds) {
-  if (!phoneReady()) throw new Error('The phone line is not set up on this server.');
-  if (h.state !== 'found' && h.state !== 'finished') throw new Error('This search is not ready for calls.');
-  const list = h.shops.filter(s => s.phone && shopIds.includes(s.id)).slice(0, 10);
+  if (!phoneReady()) throw new Error('The phone line is not connected on this server yet.');
+  if (!['found', 'calling', 'finished'].includes(h.state)) throw new Error('This search is not ready for calls.');
+  const list = h.shops.filter(s => s.phone && shopIds.includes(s.id) && !BUSY.includes(s.state)).slice(0, 30);
   if (!list.length) throw new Error('Pick at least one shop with a phone number.');
+  for (const s of list) Object.assign(s, { state: 'queued', skipped: undefined });
   Object.assign(h, { state: 'calling', message: '' });
+  const going = rounds.get(h);
+  const round = going || { queue: [], ringing: 0, many: false };
+  round.queue.push(...list);
+  round.many ||= list.length > 1;
   changed(h);
-  const queue = [...list];
-  const lines = config.testPhone ? 1 : 2; // two calls at a time; one when they all ring the same test phone
-  await Promise.all(Array.from({ length: lines }, async () => {
-    for (let s; (s = queue.shift()); ) {
-      const rival = priced(h).find(x => x.id !== s.id);
-      await ring(h, s, rival ? { rival: { price: rival.result.final_price } } : {});
+  if (going) return round.next();
+  rounds.set(h, round);
+  const lines = config.testPhone ? 1 : 2;
+  round.next = () => {
+    while (round.ringing < lines && round.queue.length) {
+      const s = round.queue.shift(), rival = priced(h).find(x => x.id !== s.id);
+      round.ringing++;
+      ring(h, s, rival ? { rival: { price: rival.result.final_price } } : {}).finally(() => (round.ringing--, round.next()));
     }
-  }));
-  const [first, second] = priced(h);
-  if (second) {
+    if (!round.ringing) round.idle();
+  };
+  const everyone = () => new Promise(r => ((round.idle = r), round.next()));
+  await everyone();
+  const [first, second] = priced(h).filter(s => s.phone);
+  if (round.many && second) {
     h.message = `Ringing ${second.name} back with the best price`;
     changed(h);
+    round.ringing++;
     await ring(h, second, { rival: { price: first.result.final_price }, again: true, earlierQuote: second.result.final_price });
+    round.ringing--;
+    h.message = '';
+    await everyone(); // anyone added meanwhile
   }
+  rounds.delete(h);
   Object.assign(h, { state: 'finished', message: '' });
   changed(h);
 }

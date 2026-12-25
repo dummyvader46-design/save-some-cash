@@ -14,7 +14,7 @@ const names = Object.values(LANGS).map(l => l.name);
 export const TOOLS = [
   {
     name: 'find_shops', title: 'Find shops nearby',
-    description: 'Find local shops in India that sell a product, near an area. Give an Amazon.in or Flipkart link, or just a product name. Returns a search_id and the shops with their shop_id. If state is still "searching", call get_search.',
+    description: 'Find local shops in India that sell a product, near an area. Give an Amazon.in or Flipkart link, or just a product name. Returns a search_id and the shops with their shop_id, phone number and website. If state is still "searching", call get_search.',
     inputSchema: {
       type: 'object', required: ['product', 'area'],
       properties: {
@@ -36,7 +36,7 @@ export const TOOLS = [
   {
     name: 'call_shops', title: 'Ring shops and bargain',
     description: 'Phones real shops and bargains for the product, two at a time, then rings the runner-up back with the best price. This disturbs real people, so show the user the shops and get their yes first. Needs an access key. Returns at once; follow it with get_search.',
-    inputSchema: { type: 'object', required: ['search_id', 'shop_ids'], properties: { search_id, shop_ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 10, description: 'shop_id values from the search, up to 10' } } },
+    inputSchema: { type: 'object', required: ['search_id', 'shop_ids'], properties: { search_id, shop_ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 30, description: 'shop_id values from the search: one shop, a few, or all of them' } } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   },
   {
@@ -52,7 +52,7 @@ const summary = h => {
   return {
     search_id: v.id, state: v.state, message: v.message, product: v.product.name, online_price: v.product.onlinePrice, area: v.place?.label || '', language: LANGS[v.lang]?.name || '',
     best: v.best && { shop_id: v.best.shopId, shop: v.best.name, price: v.best.price, saved_vs_online: v.best.saved, bargained_off: v.best.bargained },
-    shops: v.shops.map(s => ({ shop_id: s.id, name: s.name, distance_km: s.km, rating: s.rating, map: s.url, can_call: !!s.phone, likely_sells_it: s.fits, status: s.state, answered_by: s.answeredBy || undefined, why_not_called: s.skipped, result: s.result || undefined })),
+    shops: v.shops.map(s => ({ shop_id: s.id, name: s.name, distance_km: s.km, rating: s.rating, phone: s.phone || undefined, website: s.website || undefined, map: s.url, can_call: !!s.phone, likely_sells_it: s.fits, status: s.state, answered_by: s.answeredBy || undefined, why_not_called: s.skipped, result: s.result || undefined })),
   };
 };
 const search = i => getHunt(String(i || '')) || (() => { throw fail('That search is gone. Start a new one with find_shops.', 404); })();
@@ -88,7 +88,7 @@ export function agentTools({ limit, ceiling, cleanProduct, isOperator }) {
       return summary(h);
     },
     async call_shops(a, req) {
-      limit(req, 'call', 10);
+      limit(req, 'call', 60);
       if (!isOperator(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''))) throw fail('Ringing real shops needs an access key, sent as "Authorization: Bearer <key>". Searching works without one.', 401);
       const h = search(a.search_id);
       const ids = [].concat(a.shop_ids || []).map(String);
