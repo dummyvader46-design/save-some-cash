@@ -1,0 +1,23 @@
+# Rings the phone of whoever presses "Run workflow", and nobody else. You play the shopkeeper.
+# Holds no keys: GitHub signs a note saying who pressed the button, and our server knows that person's number.
+name: Test call
+on:
+  workflow_dispatch:
+    inputs:
+      product: { description: 'Product', required: true, default: 'iPhone 16 128 GB' }
+      area: { description: 'Area and city', required: true, default: 'Koramangala, Bengaluru' }
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  ring:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/test-call.js "$PRODUCT" "$AREA"
+        env:
+          PRODUCT: ${{ inputs.product }}
+          AREA: ${{ inputs.area }}
