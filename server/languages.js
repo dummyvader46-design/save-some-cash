@@ -12,5 +12,8 @@ export const LANGS = {
   'te-IN': { name: 'Telugu', hello: 'హలో, నమస్తే! మీ దగ్గర {p} దొరుకుతుందా?', nudge: 'హలో? వినిపిస్తోందా?', hold: 'సరే, చూడండి.', bye: 'సరే, థాంక్యూ.', think: 'సరే...' },
 };
 const BY_STATE = { Karnataka: 'kn-IN', 'Tamil Nadu': 'ta-IN', Telangana: 'te-IN', 'Andhra Pradesh': 'te-IN', Kerala: 'ml-IN', Maharashtra: 'mr-IN', Gujarat: 'gu-IN', 'West Bengal': 'bn-IN', Punjab: 'pa-IN' };
+// plain lookups: a visitor sending "constructor" as a language finds nothing
+Object.setPrototypeOf(LANGS, null);
+Object.setPrototypeOf(BY_STATE, null);
 export const localLanguage = state => BY_STATE[state] || 'hi-IN';
 export const line = (lang, key, product = '') => (LANGS[lang] || LANGS['hi-IN'])[key].replace('{p}', product);

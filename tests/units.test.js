@@ -85,3 +85,17 @@ test('every language has every fixed line', () => {
   for (const [k, l] of Object.entries(LANGS)) for (const f of ['hello', 'nudge', 'hold', 'bye', 'think']) assert.ok(l[f], `${k} ${f}`);
   assert.equal(Object.keys(LANGS).length, 10);
 });
+
+test('area suggestions: India only, no repeats, suburbs before villages', async () => {
+  const { pickPlaces, toPlace, inIndia } = await import('../server/places.js');
+  const f = (name, osm_value, state, x = {}) => ({ geometry: { coordinates: [77.6, 12.9] }, properties: { name, osm_key: 'place', osm_value, state, countrycode: 'IN', ...x } });
+  const got = pickPlaces([f('Indiranagar', 'village', 'Maharashtra'), f('Indiranagar', 'suburb', 'Karnataka', { city: 'Bengaluru' }), f('Indiranagar', 'suburb', 'Karnataka', { city: 'Bengaluru' }), f('Indira', 'town', 'X', { countrycode: 'LK' })], 'indira');
+  assert.deepEqual(got.map(p => p.label), ['Indiranagar, Bengaluru, Karnataka', 'Indiranagar, Maharashtra']);
+  assert.equal(toPlace(f('8th Main Road', 'tertiary', 'Karnataka', { locality: 'Koramangala 4th Block', county: 'Bangalore South' }), true).label, 'Koramangala 4th Block, Bangalore South, Karnataka');
+  assert.ok(inIndia({ lat: 12.9, lng: 77.6 }) && !inIndia({ lat: 51, lng: 0 }) && !inIndia({ lat: '12', lng: 77 }) && !inIndia(null));
+});
+test('odd language and state names find nothing', async () => {
+  const { localLanguage } = await import('../server/languages.js');
+  assert.equal(LANGS.constructor, undefined);
+  assert.equal(localLanguage('constructor'), 'hi-IN');
+});

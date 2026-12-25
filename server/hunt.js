@@ -92,13 +92,13 @@ function best(h) {
   return { shopId: s.id, name: s.name, price: p, saved: h.product.onlinePrice ? h.product.onlinePrice - p : null, bargained: s.result.first_price ? s.result.first_price - p : 0 };
 }
 
-export async function createHunt({ product, area, radiusKm, lang }) {
+export async function createHunt({ product, area, at, radiusKm, lang }) {
   const h = Object.assign(new EventEmitter(), {
     id: id(), createdAt: Date.now(), product, radiusKm: Math.min(15, Math.max(1, +radiusKm || 5)), lang: LANGS[lang] ? lang : '', shops: [], state: 'searching', message: 'Looking for shops near you', place: null,
   });
   hunts.set(h.id, h);
   (async () => {
-    const [place, kind] = await Promise.all([locate(area), shopKind(product.title)]);
+    const [place, kind] = await Promise.all([at || locate(area), shopKind(product.title)]);
     h.place = place;
     h.lang ||= localLanguage(place.state);
     h.message = `Reading the map for ${kind}`;

@@ -23,6 +23,115 @@ api('/api/status').then(s => {
   for (const l of s.languages) $('lang').add(new Option(l.name, l.code));
 }).catch(fail);
 
+// ---- where: suggestions, my location, or a pin on the map ----
+let spot = null; // { label, lat, lng, state } once an area is really chosen
+let map = null, L = null, pin = null, circle = null, shopPins = null, asked = 0, typing = null, active = -1, options = [];
+const get = path => api(path);
+function choose(p, { move = true } = {}) {
+  spot = p;
+  $('area').value = p.label;
+  closeList();
+  fail();
+  if (map) drawSpot(move);
+}
+function closeList() {
+  options = []; active = -1;
+  $('places').hidden = true;
+  $('area').setAttribute('aria-expanded', 'false');
+  $('area').removeAttribute('aria-activedescendant');
+}
+function drawList() {
+  $('places').replaceChildren(...options.map((p, i) => {
+    const [first, ...rest] = p.label.split(', ');
+    const li = el('li', i === active ? 'on' : '');
+    li.id = `place${i}`;
+    li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', i === active);
+    li.append(el('b', '', first), el('span', '', rest.join(', ')));
+    li.onpointerdown = e => { e.preventDefault(); choose(p); };
+    return li;
+  }));
+  $('places').hidden = !options.length;
+  $('area').setAttribute('aria-expanded', !!options.length);
+  active >= 0 ? $('area').setAttribute('aria-activedescendant', `place${active}`) : $('area').removeAttribute('aria-activedescendant');
+}
+$('area').oninput = () => {
+  spot = null;
+  clearTimeout(typing);
+  const q = $('area').value.trim(), n = ++asked;
+  if (q.length < 3) return closeList();
+  typing = setTimeout(async () => {
+    const found = await get(`/api/places?q=${encodeURIComponent(q)}`).catch(() => []); // typing in full still works
+    if (n !== asked || document.activeElement !== $('area')) return;
+    options = found; active = -1;
+    drawList();
+  }, 250);
+};
+$('area').onkeydown = e => {
+  if (!options.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    active = (active + (e.key === 'ArrowDown' ? 1 : options.length + (active < 0 ? 1 : 0) - 1)) % options.length;
+    drawList();
+  } else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); choose(options[active]); }
+  else if (e.key === 'Escape') closeList();
+};
+$('area').onblur = () => { asked++; closeList(); };
+$('here').onclick = () => busy($('here'), 'Finding you…', async () => {
+  const at = await new Promise((ok, no) => navigator.geolocation
+    ? navigator.geolocation.getCurrentPosition(ok, () => no(new Error("We couldn't get your location. Type your area or pick it on the map.")), { timeout: 10000, maximumAge: 6e5 })
+    : no(new Error('This browser has no location. Type your area instead.')));
+  choose(await get(`/api/places/at?lat=${at.coords.latitude}&lng=${at.coords.longitude}`));
+});
+async function openMap() {
+  $('mapbox').hidden = false;
+  $('onmap').setAttribute('aria-expanded', 'true');
+  if (!map) {
+    L = await import('/vendor/leaflet.js');
+    map = L.map('map', { scrollWheelZoom: false }).setView([22.6, 79.5], 4);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+    shopPins = L.layerGroup().addTo(map);
+    map.on('click', e => { if (map.getZoom() < 9) map.setView(e.latlng, 12); movePin(e.latlng); });
+  }
+  map.invalidateSize();
+  if (spot) drawSpot(true);
+}
+async function movePin({ lat, lng }) {
+  const n = ++asked;
+  try {
+    const p = await get(`/api/places/at?lat=${lat}&lng=${lng}`);
+    if (n === asked) choose(p, { move: false });
+  } catch (e) { fail(e); if (spot) drawSpot(false); }
+}
+const dot = (cls, size, text = '') => L.divIcon({ className: '', html: `<span class="${cls}">${text}</span>`, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+function drawSpot(move) {
+  const at = [spot.lat, spot.lng], r = +$('radius').value * 1000;
+  if (!pin) {
+    pin = L.marker(at, { icon: dot('you', 26), draggable: true, keyboard: false, title: 'You are here. Drag to move.', zIndexOffset: 1000 }).addTo(map);
+    pin.on('dragend', () => movePin(pin.getLatLng()));
+    circle = L.circle(at, { radius: r, color: '#0b6b3a', weight: 2, fillOpacity: 0.07, interactive: false }).addTo(map);
+  }
+  pin.setLatLng(at);
+  circle.setLatLng(at).setRadius(r);
+  if (move) map.fitBounds(circle.getBounds(), { padding: [12, 12] });
+}
+function drawShops(h) {
+  if (!map) return;
+  shopPins.clearLayers();
+  for (const s of h.shops) {
+    if (!s.lat) continue;
+    const live = ['ringing', 'talking', 'reading'].includes(s.state), win = h.best?.shopId === s.id;
+    const m = L.marker([s.lat, s.lng], { icon: dot(`pin${win ? ' win' : live ? ' busy' : picked.has(s.id) ? '' : ' off'}${s.id === open ? ' open' : ''}`, 18), title: s.name, alt: s.name, zIndexOffset: win || live ? 500 : 0 });
+    m.on('click', () => { open = s.id; english = null; show(hunt); });
+    shopPins.addLayer(m);
+  }
+}
+$('onmap').onclick = () => {
+  if (!$('mapbox').hidden) { $('mapbox').hidden = true; return $('onmap').setAttribute('aria-expanded', 'false'); }
+  openMap().then(() => $('mapbox').scrollIntoView({ behavior: 'smooth', block: 'center' })).catch(() => fail(new Error('The map did not load. Type your area instead.')));
+};
+$('radius').onchange = () => map && spot && drawSpot(true);
+
 async function readProduct() {
   const v = $('input').value.trim();
   if (!v) { $('input').focus(); throw new Error('Tell us what you want to buy first.'); }
@@ -45,8 +154,9 @@ $('form').onsubmit = e => {
   busy($('find'), 'Looking…', async () => {
     if (!$('area').value.trim()) { $('area').focus(); throw new Error('Tell us your area, like "Koramangala, Bengaluru".'); }
     await readProduct();
-    follow(await api('/api/hunts', { product, area: $('area').value, radiusKm: $('radius').value, lang: $('lang').value }));
-    $('result').scrollIntoView({ behavior: 'smooth' });
+    follow(await api('/api/hunts', { product, area: $('area').value, at: spot, radiusKm: $('radius').value, lang: $('lang').value }));
+    await openMap().catch(() => {}); // the list works without it
+    $('mapbox').scrollIntoView({ behavior: 'smooth' });
   });
 };
 $('practice').onclick = () => busy($('practice'), 'getting ready…', async () => {
@@ -70,6 +180,7 @@ function detail(s) {
 }
 function show(h) {
   hunt = h;
+  if (!spot && h.place?.lat) { spot = h.place; if (map) drawSpot(true); }
   $('message').hidden = !h.message;
   $('message').textContent = h.message;
   const b = h.best;
@@ -97,6 +208,7 @@ function show(h) {
   $('call').disabled = !status.phone || !picked.size;
   $('call').textContent = `Call ${picked.size} shop${picked.size === 1 ? '' : 's'}`;
   $('callnote').textContent = !status.phone ? 'The phone line is not connected on this server yet.' : status.test ? 'Test mode: every call rings the test phone, not the shop.' : 'These are real calls to real shops.';
+  drawShops(h);
   drawLines();
 }
 function drawLines() {

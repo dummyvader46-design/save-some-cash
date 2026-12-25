@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { config, ROOT, log, voiceReady, phoneReady } from './config.js';
 import { lookUpProduct } from './product.js';
+import { suggest, placeAt, inIndia } from './places.js';
 import { LANGS } from './languages.js';
 import { translate } from './sarvam.js';
 import { createHunt, getHunt, view, callShops, practise, practiceHunt, pickedUp, notPicked } from './hunt.js';
@@ -13,7 +14,7 @@ import { attach, answerXml, goodKey } from './phone.js';
 const WEB = path.join(ROOT, 'web');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const HEADERS = {
-  'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'permissions-policy': 'microphone=(self)',
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'permissions-policy': 'microphone=(self), geolocation=(self)',
   'content-security-policy': "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' ws: wss:; worker-src 'self' blob:; frame-ancestors 'none'",
 };
 // behind our own reverse proxy the visitor is the last address it added; a visitor can't fake that one
@@ -39,13 +40,21 @@ const isOperator = code => {
 
 const routes = {
   'GET /api/status': () => ({ voice: voiceReady(), phone: phoneReady(), test: !!config.testPhone, languages: Object.entries(LANGS).map(([code, l]) => ({ code, name: l.name })) }),
+  'GET /api/places': req => (limit(req, 'places', 400), suggest(new URL(req.url, 'http://x').searchParams.get('q'))),
+  'GET /api/places/at': req => {
+    limit(req, 'pin', 100);
+    const q = new URL(req.url, 'http://x').searchParams;
+    return placeAt(q.get('lat'), q.get('lng'));
+  },
   'POST /api/product': async req => (limit(req, 'product', 40), lookUpProduct((await body(req)).input)),
   'POST /api/hunts': async req => {
     limit(req, 'hunt', 12);
     const b = await body(req);
     const product = cleanProduct(b.product);
     if (!String(b.area || '').trim()) throw new Error('Tell us your area');
-    return view(await createHunt({ product, area: String(b.area).slice(0, 120), radiusKm: b.radiusKm, lang: b.lang }));
+    const area = String(b.area).slice(0, 120);
+    const at = inIndia(b.at) ? { label: area, lat: b.at.lat, lng: b.at.lng, state: String(b.at.state || '') } : null; // picked from the list or the map
+    return view(await createHunt({ product, area, at, radiusKm: b.radiusKm, lang: b.lang }));
   },
   'POST /api/practice': async req => {
     limit(req, 'practice', 12);
@@ -109,6 +118,8 @@ const server = http.createServer(async (req, res) => {
       if (!fn) return send(404, '{"error":"Not found"}');
       return send(200, JSON.stringify(await fn(req, m?.[1])));
     }
+    const lib = { '/vendor/leaflet.js': 'leaflet-src.esm.js', '/vendor/leaflet.css': 'leaflet.css' }[url.pathname];
+    if (lib) return send(200, fs.readFileSync(path.join(ROOT, 'node_modules/leaflet/dist', lib)), TYPES[path.extname(lib)]);
     const file = path.join(WEB, path.normalize(url.pathname === '/' ? '/index.html' : url.pathname));
     if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, 'Not found', 'text/plain');
     send(200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');

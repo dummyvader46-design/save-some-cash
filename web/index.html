@@ -8,6 +8,7 @@
 <title>Save Some Cash</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700&family=Baloo+2:wght@600;700&display=swap">
+<link rel="stylesheet" href="/vendor/leaflet.css">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -22,9 +23,11 @@
       <label class="wide">What do you want to buy?
         <input id="input" required autocomplete="off" placeholder="Paste an Amazon or Flipkart link, or type a name">
       </label>
-      <label>Your area
-        <input id="area" autocomplete="off" placeholder="Koramangala, Bengaluru">
-      </label>
+      <div class="area">
+        <label for="area">Your area</label>
+        <input id="area" autocomplete="off" placeholder="Area or pincode" role="combobox" aria-expanded="false" aria-controls="places" aria-autocomplete="list">
+        <ul id="places" role="listbox" aria-label="Matching areas" hidden></ul>
+      </div>
       <label>Within
         <select id="radius"><option value="2">2 km</option><option value="5" selected>5 km</option><option value="10">10 km</option></select>
       </label>
@@ -33,6 +36,11 @@
       </label>
       <button class="main" id="find">Find shops</button>
     </form>
+    <p class="where"><button class="link" id="here" type="button">Use my location</button> <button class="link" id="onmap" type="button" aria-expanded="false" aria-controls="mapbox">Pick on the map</button></p>
+    <div id="mapbox" hidden>
+      <div id="map"></div>
+      <p class="small" id="maphint">Click the map or drag the pin to where you are. We look for shops inside the circle.</p>
+    </div>
     <p class="or">Or <button class="link" id="practice" type="button">play the shopkeeper</button> and let it bargain with you, right here in the browser.</p>
     <p id="error" class="error" role="alert" hidden></p>
   </section>
