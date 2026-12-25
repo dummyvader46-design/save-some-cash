@@ -208,6 +208,11 @@ export function mayCall(number, now = ist()) {
   if (!config.testPhone && today.filter(c => c.to === number && !c.in).length >= 2) return 'This shop was already rung twice today.';
   return '';
 }
+// lines in use, whole site, both ways. Whoever finds none free waits in turn
+let used = 0;
+const inLine = [];
+const takeLine = () => new Promise(go => (used < config.callsAtOnce ? (used++, go()) : inLine.push(go)));
+const freeLine = () => (inLine.length ? inLine.shift()() : used--);
 // a call that is ringing: it becomes a conversation when its sound arrives, or a missed call
 function expect(h, shop, f, done, uuid) {
   const callId = id();
@@ -225,7 +230,13 @@ const forget = callId => {
   if (w) clearTimeout(w.timer), (w.gone = true), waiting.delete(callId);
   return w;
 };
-function ring(h, shop, extra) {
+async function ring(h, shop, extra) {
+  shop.state = 'queued';
+  changed(h);
+  await takeLine();
+  await place(h, shop, extra).finally(freeLine);
+}
+function place(h, shop, extra) {
   return new Promise(async done => {
     const why = mayCall(shop.phone);
     if (why) return Object.assign(shop, { state: 'skipped', skipped: why }), changed(h), done();
@@ -265,7 +276,8 @@ export function incoming(from, uuid) {
   const n = last10(from);
   const c = n.length === 10 && phoneReady() && (!config.testPhone || last10(config.testPhone) === n) && ledger.calls.findLast(c => c.hunt && last10(c.rang) === n);
   const h = c && getHunt(c.hunt), shop = h && h.shops.find(s => s.id === c.shop);
-  if (shop && ['talking', 'reading'].includes(shop.state)) return { refuse: 'busy' };
+  const crossing = shop && [...waiting].find(([, w]) => w.shop === shop)?.[0]; // we are ringing them this very moment
+  if (!crossing && (used >= config.callsAtOnce || (shop && ['talking', 'reading'].includes(shop.state)))) return { refuse: 'busy' };
   if (!shop || ledger.never.includes(shop.phone) || todaysCalls().length >= config.dailyCallCap) {
     if (todaysCalls(true).length >= config.dailyCallCap) return { refuse: 'rejected' };
     ledger.calls.push({ at: Date.now(), stranger: true });
@@ -275,14 +287,15 @@ export function incoming(from, uuid) {
   ledger.calls.push({ to: shop.phone, at: Date.now(), in: true });
   saveLedger();
   // they may ring just as we ring them, or while they wait their turn: theirs is the call we take
-  const ours = forget([...waiting].find(([, w]) => w.shop === shop)?.[0]);
+  const ours = forget(crossing);
   if (ours) hangUp(ours.uuid);
+  else used++;
   const round = rounds.get(h);
   if (round) round.queue = round.queue.filter(s => s !== shop);
   const rival = priced(h).find(x => x.id !== shop.id);
   const said = transcriptText(shop.lines.slice(-14)).slice(-1500);
   const f = facts(h, shop, { back: { said }, greeting: line(shop.lang || h.lang, 'back', h.product.name), ...(rival && { rival: { price: rival.result.final_price } }), ...(shop.result?.final_price && { earlierQuote: shop.result.final_price }) });
-  return { callId: expect(h, shop, f, ours?.done || (() => {}), uuid) };
+  return { callId: expect(h, shop, f, ours?.done || freeLine, uuid) };
 }
 // One shop or many. Shops picked while others are being rung join the queue. Two lines at a time; one when they all ring the same
 // test phone. Only a round of several shops ends with ringing the runner-up back.

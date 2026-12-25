@@ -132,6 +132,20 @@ test('they ring us while we ring them: their call is the one we take', async () 
   c.ws.close();
   await settled('c', 'done');
 });
+test('one call at a time: the next shop waits, and a caller hears busy', async () => {
+  V.onDial = () => 'ringing';
+  const n = V.dialled.length;
+  await call('d', 'e');
+  await until(() => V.dialled.length === n + 1);
+  await wait(100);
+  assert.equal(V.dialled.length, n + 1);
+  assert.match((await ringIn('+919000000001')).xml, /<Hangup reason="busy"\/>/);
+  assert.match((await ringIn('+919000000099')).xml, /<Hangup reason="busy"\/>/);
+  await V.tell(V.dialled.at(-1).hangup_url, { CallUUID: 'x' });
+  await until(() => V.dialled.length === n + 2, 1000, 'the next shop');
+  await V.tell(V.dialled.at(-1).hangup_url, { CallUUID: 'x' });
+  await settled('e', 'no answer');
+});
 test('a stranger hears one polite line, and cannot use up the day', async () => {
   const ears = S.stt.length;
   for (const from of ['+919000000099', '', 'anonymous', '1']) {

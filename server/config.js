@@ -26,6 +26,7 @@ export const config = {
   voicelink: { token: E.VOICELINK_API_TOKEN || '', from: E.VOICELINK_NUMBER || '', base: (E.VOICELINK_API_URL || 'https://app.voicelink.co.in/api').replace(/\/$/, '') },
   vobiz: { id: E.VOBIZ_AUTH_ID || '', token: E.VOBIZ_AUTH_TOKEN || '', from: E.VOBIZ_NUMBER || '', base: (E.VOBIZ_API_URL || 'https://api.vobiz.ai/api/v1').replace(/\/$/, '') },
   phoneLine: E.PHONE_LINE === 'vobiz' ? 'vobiz' : 'voicelink', // which of the two rings the shops
+  callsAtOnce: +(E.CALLS_AT_ONCE || (E.PHONE_LINE === 'vobiz' ? 1 : 2)), // whole site, both ways
   streamKey: E.STREAM_KEY || '',
   operatorCode: E.OPERATOR_CODE || '',
   testPhone: E.TEST_PHONE || '',

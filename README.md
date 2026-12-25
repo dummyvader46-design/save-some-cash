@@ -13,7 +13,7 @@ Built for the Sarvam Year-End Hackathon, **Save More Money** track.
 1. **Product.** Reads the name and online price from the link.
 2. **Place.** Type an area or pincode, use your location, or drop a pin. Maps and place search are open source: OpenStreetMap, Leaflet and Photon, no key needed.
 3. **Shops.** Lists shops of the right kind inside your radius, with their phone number, website and place on the map.
-4. **Round one.** Call them one by one, or all together, two at a time. Each call knows the online price and the best price another shop has already given.
+4. **Round one.** Call them one by one, or all together, a couple at a time. Each call knows the online price and the best price another shop has already given.
 5. **Round two.** Rings the runner-up back: "another shop said 67,000, can you beat it?"
 6. **Result.** Best price, what you save, GST bill, warranty, and the transcript, readable in Roman letters.
 
