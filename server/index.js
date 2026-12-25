@@ -10,6 +10,7 @@ import { LANGS, languagesFor } from './languages.js';
 import { createHunt, getHunt, busyHunts, view, callShops, practise, practiceHunt, pickedUp, expected, incoming, missed } from './hunt.js';
 import { wake } from './voice/tts.js';
 import { agentTools, mcp, openapi } from './agents.js';
+import { whoRan } from './github.js';
 import { attach, goodKey, vobizSays, vobizSound } from './phone.js';
 
 const WEB = path.join(ROOT, 'web');
@@ -56,10 +57,13 @@ const body = async req => {
   return o && typeof o === 'object' ? o : {};
 };
 const huntOr404 = i => getHunt(i) || (() => { throw Object.assign(new Error('That search is gone. Start a new one.'), { status: 404 }); })();
+const passes = new Map(); // a code for one GitHub run, for as long as its call can take
 // whose code is it? null: nobody's. A tester's code only ever rings that tester's own phone
 const caller = code => {
   const h = x => crypto.createHash('sha256').update(String(x || '')).digest(), is = x => crypto.timingSafeEqual(h(code), h(x));
-  const [tester] = config.testers.filter(t => is(t.code));
+  const pass = passes.get(String(code));
+  if (pass?.until > Date.now()) return { tester: pass.tester };
+  const [tester] = config.testers.filter(t => t.code && is(t.code));
   return tester ? { tester } : config.operatorCode && is(config.operatorCode) ? {} : null;
 };
 
@@ -89,6 +93,14 @@ const routes = {
     limit(req, 'practice', 12);
     const b = await body(req);
     return view(practiceHunt(cleanProduct(b.product), b.lang));
+  },
+  // from the "Test call" workflow on GitHub: a signed note in, a code out that rings that person's phone
+  'POST /api/tester': async req => {
+    limit(req, 'tester', 30);
+    const tester = await whoRan((await body(req)).token), code = crypto.randomBytes(24).toString('hex');
+    passes.forEach((p, k) => p.until < Date.now() && passes.delete(k));
+    passes.set(code, { tester, until: Date.now() + 20 * 60e3 });
+    return { code };
   },
   'POST /api/hunts/:id/call': async (req, i) => {
     limit(req, 'call', 60);

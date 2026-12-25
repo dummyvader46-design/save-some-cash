@@ -8,13 +8,13 @@ try {
 } catch {} // no .env: run with what the environment has
 
 const E = process.env;
-// "name:code:phone, name:code:phone". Half-filled or guessable ones are left out, and the log never says whose
+// "github-name:phone, ..."; a name:code:phone also gets a code, for the website and AI agents. Half-filled or guessable ones are left out, and the log never says whose
 function readTesters(list) {
   const out = [];
   list.split(',').map(t => t.trim()).forEach((t, i) => {
-    const [name, code = '', phone = ''] = t.split(':').map(x => x.trim()), n = phone.replace(/\D/g, '').match(/^(?:91|0)?([6-9]\d{9})$/);
-    if (name && code.length >= 20 && n && !out.some(o => o.name === name || o.code === code)) out.push({ name, code, phone: '+91' + n[1] });
-    else if (t) console.warn(`TESTERS: entry ${i + 1} left out. Each needs its own name, its own code of 20 or more characters, and a mobile number.`);
+    const [name, ...rest] = t.split(':').map(x => x.trim()), phone = rest.pop() || '', code = rest[0], n = phone.replace(/\D/g, '').match(/^(?:91|0)?([6-9]\d{9})$/);
+    if (name && n && (code === undefined || code.length >= 20) && !out.some(o => o.name === name || (code && o.code === code))) out.push({ name, code, phone: '+91' + n[1] });
+    else if (t) console.warn(`TESTERS: entry ${i + 1} left out. Each needs its own name and a mobile number, and a code, if any, of 20 or more characters.`);
   });
   return out;
 }
@@ -42,6 +42,8 @@ export const config = {
   operatorCode: E.OPERATOR_CODE || '',
   testPhone: E.TEST_PHONE || '',
   testers: readTesters(E.TESTERS || ''), // their codes ring their own phone, never a shop
+  githubRepo: 'dummyvader46-design/save-some-cash', // its collaborators can start test calls
+  githubKeys: E.GITHUB_KEYS_URL || 'https://token.actions.githubusercontent.com/.well-known/jwks',
   dailyCallCap: +(E.DAILY_CALL_CAP || 30),
   dailyTalks: +(E.DAILY_TALKS || 40), // browser conversations, all visitors together
   dailySearches: +(E.DAILY_SEARCHES || 200),

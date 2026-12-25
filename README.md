@@ -89,16 +89,13 @@ npm test                    # free: uses stand-ins for Sarvam and the phone line
 
 ## Make a test call
 
-Hear the agent on your own phone, with you as the shopkeeper. You need a tester's code; the phone line's login stays on the server.
+Hear the agent on your own phone, with you as the shopkeeper. Collaborators on this project need nothing else: open [Test call](https://github.com/dummyvader46-design/save-some-cash/actions/workflows/test-call.yml), press **Run workflow**, and your phone rings. Or, with the GitHub CLI:
 
 ```bash
-# in your .env: TEST_CODE=<your code>
 npm run test-call -- "iPhone 16 128 GB" "Koramangala, Bengaluru"
 ```
 
-It finds the shops, rings **you** in place of the first one, and prints the conversation as it happens. A tester's code can never ring a shop, in the script, on the site or through an AI agent.
-
-To add a tester, put `name:code:mobile` in `TESTERS` in the server's `.env` (commas between people, codes from `openssl rand -hex 24`) and restart. One call per request, at any hour, within the daily limits.
+It finds the shops and rings **you** in place of the first one, never the shop. GitHub signs a note saying who pressed the button and the server looks up that person's number, so no codes or keys are shared ([server/github.js](server/github.js)). Numbers live only in the server's `.env`, as `TESTERS=github-name:mobile, github-name:mobile`.
 
 ## Being a good caller
 

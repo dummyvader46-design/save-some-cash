@@ -3,16 +3,31 @@ import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { until, wait } from './fakes.js';
 import { start, HUNT } from './vobiz-line.js';
 const ASHA = 'a1'.repeat(12), VIK = 'b2'.repeat(12);
 const REAL = { state: 'done', by: 'shop', result: { in_stock: 'yes', first_price: 68000, final_price: 66000 } }; // rung for real earlier
+// a stand-in GitHub: its public key, and the notes it signs
+const pair = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+let github;
+const hub = async () => {
+  github = http.createServer((req, res) => res.end(JSON.stringify(req.url.startsWith('/note') ? { value: note({ actor: 'octo-cat' }) } : { keys: [{ ...pair.publicKey.export({ format: 'jwk' }), kid: 'k1' }] })));
+  await new Promise(r => github.listen(0, '127.0.0.1', r));
+  return github.address().port;
+};
+const REPO = 'dummyvader46-design/save-some-cash';
+const note = (more, key = pair.privateKey, head = { alg: 'RS256', kid: 'k1' }) => {
+  const now = Math.floor(Date.now() / 1000);
+  const text = `${b64(head)}.${b64({ iss: 'https://token.actions.githubusercontent.com', aud: 'https://x.test', exp: now + 300, nbf: now - 5, jti: crypto.randomUUID(), repository: REPO, workflow_ref: `${REPO}/.github/workflows/test-call.yml@refs/heads/main`, event_name: 'workflow_dispatch', run_attempt: '1', actor: 'Octo-Cat', ...more })}`;
+  return `${text}.${crypto.sign('RSA-SHA256', Buffer.from(text), key).toString('base64url')}`;
+};
 let S, V, base, port, dir, config, post, look, call, settled, ledger, listening, ringIn, stop;
-before(async () => ({ S, V, base, port, dir, config, post, look, call, settled, ledger, listening, ringIn, stop } = await start({ a: REAL, d: {}, f: {}, g: {}, h: {} }, { TESTERS: `Asha:${ASHA}:90000 00081, Vik:${VIK}:+919000000082, Short:abc:9000000083, NoPhone:${'z'.repeat(24)}:12` })));
+before(async () => ({ S, V, base, port, dir, config, post, look, call, settled, ledger, listening, ringIn, stop } = await start({ a: REAL, d: {}, f: {}, g: {}, h: {} }, { TESTERS: `Asha:${ASHA}:90000 00081, Vik:${VIK}:+919000000082, Short:abc:9000000083, NoPhone:${'z'.repeat(24)}:12, Octo-Cat:9000000084`, GITHUB_KEYS_URL: `http://127.0.0.1:${await hub()}/` })));
 beforeEach(() => (V.onDial = () => 'answer'));
-after(() => stop());
+after(() => (github.close(), stop()));
 
 const v1 = (tool, args, key) => post('/api/v1/' + tool, args, key);
 const testCall = (key, ...shop_ids) => v1('call_shops', { search_id: HUNT, shop_ids, test: true }, key);
@@ -23,7 +38,7 @@ const talk = async (ears, words) => {
   if (words) await S.say(words, { ws });
 };
 test('a tester rings only their own phone, on every road in', async () => {
-  assert.deepEqual(config.testers.map(t => t.name), ['Asha', 'Vik']); // a short code or a bad number is left out
+  assert.deepEqual(config.testers.map(t => t.name), ['Asha', 'Vik', 'Octo-Cat']); // a short code or a bad number is left out
   const n = V.dialled.length, ears = S.stt.length;
   assert.equal((await testCall(ASHA, 'f')).status, 200);
   await talk(ears, '61,000 का है।');
@@ -131,8 +146,30 @@ test('npm run test-call: finds shops, rings the tester, prints the talk, and nee
   assert.equal(V.dialled.at(-1).to, '+919000000082');
   assert.match(stdout, /Pick up as the shopkeeper of "Shop g"[\s\S]*You: 51,000[\s\S]*Best price: ₹51,000/);
   assert.ok(seen.every(([url, key]) => !key || url.endsWith('call_shops'))); // the code goes only where it is needed
+  // as GitHub runs it: no code at all, and nothing that was said is printed, because that page is public
+  const more = S.stt.length, onHub = run({ ACTIONS_ID_TOKEN_REQUEST_URL: `http://127.0.0.1:${github.address().port}/note?v=1`, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'x' });
+  await talk(more, '50,000 का है।');
+  const page = (await onHub).stdout;
+  assert.equal(V.dialled.at(-1).to, '+919000000084');
+  assert.match(page, /Best price: ₹50,000/);
+  assert.doesNotMatch(page, /You:|Agent:|90000/);
   const n = V.dialled.length;
   await assert.rejects(run({ TEST_CODE: 'open' }), /cannot make a test call/); // even with the operator's code
   assert.equal(V.dialled.length, n);
   front.close();
+});
+test('a collaborator starts a call from GitHub with no code of their own, and only their phone rings', async () => {
+  V.onDial = () => 'busy';
+  const token = note(), r = await post('/api/tester', { token }), { code } = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal((await testCall(code, 'h')).status, 200);
+  await settled('h', 'no answer');
+  assert.equal(V.dialled.at(-1).to, '+919000000084');
+  assert.equal((await post('/api/tester', { token })).status, 403); // the same note again
+  const n = V.dialled.length, other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
+  const bad = [undefined, '', 'a.b.c', note({}, other), note({}, pair.privateKey, { alg: 'none', kid: 'k1' }), ...[{ actor: 'stranger' }, { repository: 'someone/else' }, { workflow_ref: `${REPO}/.github/workflows/other.yml@refs/heads/main` }, { workflow_ref: `${REPO}/.github/workflows/test-call.yml@refs/heads/x` }, { event_name: 'pull_request' }, { aud: 'https://other.test' }, { iss: 'https://evil.test' }, { exp: 1 }, { run_attempt: '2' }, { jti: undefined }].map(m => note(m))];
+  for (const token of bad) assert.equal((await post('/api/tester', { token })).status, 403);
+  assert.equal((await testCall('', 'g')).status, 401); // someone without a code is not reached by leaving it empty
+  assert.equal((await testCall('undefined', 'g')).status, 401);
+  assert.equal(V.dialled.length, n);
 });
