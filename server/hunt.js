@@ -9,7 +9,7 @@ import { decide, readJson } from './sarvam.js';
 import { LANGS, languagesFor, line } from './languages.js';
 import { locate, findStores, fillIn } from './stores.js';
 import { Call, prepare } from './voice/call.js';
-import { dial } from './phone.js';
+import { dial, hangUp } from './phone.js';
 import { prices } from './money.js';
 import { RESULT_SCHEMA, transcriptText, checkResult } from './bargain.js';
 
@@ -17,7 +17,7 @@ const DIR = path.join(config.dataDir, 'hunts');
 const LEDGER = path.join(config.dataDir, 'calls.json'); // who was rung and when, and who must never be rung again
 fs.mkdirSync(DIR, { recursive: true });
 const hunts = new Map();
-const waiting = new Map(); // callId -> { hunt, shop, ... } for calls that are ringing
+const waiting = new Map(); // callId -> calls that are ringing, theirs or ours: { shop, uuid (the carrier's id), start, done, timer }
 const ledger = (() => {
   try {
     return JSON.parse(fs.readFileSync(LEDGER, 'utf8'));
@@ -155,7 +155,7 @@ export async function createHunt({ product, area, at, radiusKm, lang }) {
 
 const facts = (h, shop, extra = {}) => ({ product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
 export function run(h, shop, transport, f, onDone) {
-  const call = new Call({ transport, facts: f, lang: h.lang, langs: h.langs });
+  const call = new Call({ transport, facts: f, lang: (f.back && shop.lang) || h.lang, langs: h.langs });
   Object.assign(shop, { state: 'talking', lines: [], heardPrice: null, answeredBy: null, ended: null });
   changed(h);
   call.on('line', () => ((shop.lines = call.lines.map(({ who, text }) => ({ who, text })).filter(l => l.text)), changed(h)));
@@ -164,7 +164,7 @@ export function run(h, shop, transport, f, onDone) {
   call.on('auto', kind => ((shop.answeredBy = kind), changed(h)));
   call.on('person', () => ((shop.answeredBy = null), changed(h)));
   call.on('end', async r => {
-    Object.assign(shop, { ended: r.why, state: 'reading', lines: r.lines.map(({ who, text }) => ({ who, text })), seconds: r.seconds, latency: r.latency });
+    Object.assign(shop, { ended: r.why, state: 'reading', lang: r.lang, lines: r.lines.map(({ who, text }) => ({ who, text })), seconds: r.seconds, latency: r.latency });
     changed(h);
     const spoke = r.lines.some(l => l.who === 'shop');
     if (spoke) {
@@ -187,7 +187,7 @@ export function run(h, shop, transport, f, onDone) {
       }
       if (shop.result.do_not_call && shop.phone) ledger.never.push(shop.phone), saveLedger();
     }
-    shop.state = spoke ? 'done' : 'no answer';
+    shop.state = spoke || shop.result ? 'done' : 'no answer';
     changed(h);
     onDone?.();
   });
@@ -196,43 +196,52 @@ export function run(h, shop, transport, f, onDone) {
 
 // ---- real phone calls ----
 const ist = () => new Date(Date.now() + 5.5 * 36e5);
+// calls with shops, both ways. People who ring us and are not a shop we called are counted apart: they must not use up the day
+const todaysCalls = (strangers = false) => ledger.calls.filter(c => Date.now() - c.at < 864e5 && !!c.stranger === strangers);
 export function mayCall(number, now = ist()) {
   const [from, to] = config.callHours.split('-').map(t => t.split(':').reduce((h, m) => h * 60 + +m, 0));
   const min = now.getUTCHours() * 60 + now.getUTCMinutes();
   if (!config.testPhone && (min < from || min >= to)) return `Shops are only rung between ${config.callHours.replace('-', ' and ')} IST.`;
   if (ledger.never.includes(number)) return 'This shop asked not to be called.';
-  const today = ledger.calls.filter(c => Date.now() - c.at < 864e5);
+  const today = todaysCalls();
   if (today.length >= config.dailyCallCap) return "Today's call limit is used up.";
-  if (!config.testPhone && today.filter(c => c.to === number).length >= 2) return 'This shop was already rung twice today.';
+  if (!config.testPhone && today.filter(c => c.to === number && !c.in).length >= 2) return 'This shop was already rung twice today.';
   return '';
 }
+// a call that is ringing: it becomes a conversation when its sound arrives, or a missed call
+function expect(h, shop, f, done, uuid) {
+  const callId = id();
+  const w = { shop, uuid, done, start: t => (clearTimeout(w.timer), run(h, shop, t, f, done)) };
+  w.timer = setTimeout(() => (hangUp(w.uuid), missed(callId)), config.ringMs);
+  w.missed = () => ((shop.state = shop.result ? 'done' : 'no answer'), changed(h), done());
+  waiting.set(callId, w);
+  shop.state = 'ringing';
+  changed(h);
+  prepare(f, (f.back && shop.lang) || h.lang);
+  return callId;
+}
+const forget = callId => {
+  const w = waiting.get(callId);
+  if (w) clearTimeout(w.timer), (w.gone = true), waiting.delete(callId);
+  return w;
+};
 function ring(h, shop, extra) {
   return new Promise(async done => {
     const why = mayCall(shop.phone);
     if (why) return Object.assign(shop, { state: 'skipped', skipped: why }), changed(h), done();
-    const callId = id();
-    const f = facts(h, shop, extra);
-    const giveUp = setTimeout(() => {
-      if (!waiting.delete(callId)) return;
-      if (!shop.result) shop.state = 'no answer';
-      changed(h);
-      done();
-    }, config.ringMs);
-    const finish = () => (clearTimeout(giveUp), done());
-    waiting.set(callId, { start: t => (clearTimeout(giveUp), run(h, shop, t, f, finish)) });
-    shop.state = 'ringing';
-    changed(h);
-    prepare(f, h.lang);
-    ledger.calls.push({ to: shop.phone, at: Date.now() });
+    const callId = expect(h, shop, facts(h, shop, extra), done), w = waiting.get(callId);
+    const rang = config.testPhone || shop.phone;
+    ledger.calls.push({ to: shop.phone, at: Date.now(), rang, hunt: h.id, shop: shop.id });
     saveLedger();
     try {
-      await dial(config.testPhone || shop.phone, callId);
+      w.uuid = await dial(rang, callId);
+      if (w.gone) hangUp(w.uuid); // no longer wanted by the time the carrier took it
     } catch (e) {
       log('dial:', e.message);
-      waiting.delete(callId);
+      if (!forget(callId)) return;
       Object.assign(shop, { state: 'skipped', skipped: 'The phone line refused this call.' });
       changed(h);
-      finish();
+      done();
     }
   });
 }
@@ -241,6 +250,40 @@ export const pickedUp = (callId, transport) => {
   waiting.delete(callId);
   return w?.start(transport);
 };
+export const expected = callId => waiting.has(callId);
+// nobody picked up, or they hung up before we could talk. The carrier names the call by our id or by its own
+export function missed(callId, uuid) {
+  if (!waiting.has(callId)) callId = uuid && [...waiting].find(([, w]) => w.uuid === uuid)?.[0];
+  forget(callId)?.missed();
+}
+// Someone rings our number. A shop we phoned in the last two days carries on where we left off: { callId }. Anyone else hears one
+// polite line ({}), or is not picked up at all ({ refuse }).
+const last10 = n => String(n || '').replace(/\D/g, '').slice(-10);
+export function incoming(from, uuid) {
+  const twice = uuid && [...waiting].find(([, w]) => w.uuid === uuid);
+  if (twice) return { callId: twice[0] }; // the carrier asked again about the same call
+  const n = last10(from);
+  const c = n.length === 10 && phoneReady() && (!config.testPhone || last10(config.testPhone) === n) && ledger.calls.findLast(c => c.hunt && last10(c.rang) === n);
+  const h = c && getHunt(c.hunt), shop = h && h.shops.find(s => s.id === c.shop);
+  if (shop && ['talking', 'reading'].includes(shop.state)) return { refuse: 'busy' };
+  if (!shop || ledger.never.includes(shop.phone) || todaysCalls().length >= config.dailyCallCap) {
+    if (todaysCalls(true).length >= config.dailyCallCap) return { refuse: 'rejected' };
+    ledger.calls.push({ at: Date.now(), stranger: true });
+    saveLedger();
+    return {};
+  }
+  ledger.calls.push({ to: shop.phone, at: Date.now(), in: true });
+  saveLedger();
+  // they may ring just as we ring them, or while they wait their turn: theirs is the call we take
+  const ours = forget([...waiting].find(([, w]) => w.shop === shop)?.[0]);
+  if (ours) hangUp(ours.uuid);
+  const round = rounds.get(h);
+  if (round) round.queue = round.queue.filter(s => s !== shop);
+  const rival = priced(h).find(x => x.id !== shop.id);
+  const said = transcriptText(shop.lines.slice(-14)).slice(-1500);
+  const f = facts(h, shop, { back: { said }, greeting: line(shop.lang || h.lang, 'back', h.product.name), ...(rival && { rival: { price: rival.result.final_price } }), ...(shop.result?.final_price && { earlierQuote: shop.result.final_price }) });
+  return { callId: expect(h, shop, f, ours?.done || (() => {}), uuid) };
+}
 // One shop or many. Shops picked while others are being rung join the queue. Two lines at a time; one when they all ring the same
 // test phone. Only a round of several shops ends with ringing the runner-up back.
 const rounds = new WeakMap();
@@ -270,7 +313,7 @@ export async function callShops(h, shopIds) {
   const everyone = () => new Promise(r => ((round.idle = r), round.next()));
   await everyone();
   const [first, second] = priced(h).filter(s => s.phone);
-  if (round.many && second) {
+  if (round.many && second && !BUSY.includes(second.state)) {
     h.message = `Ringing ${second.name} back with the best price`;
     changed(h);
     round.ringing++;

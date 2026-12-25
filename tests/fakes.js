@@ -83,6 +83,53 @@ export async function fakeCarrier(appPort) {
   c.close = () => (c.sockets.forEach(w => w.terminate()), server.closeAllConnections(), server.close());
   return c;
 }
+// Vobiz: takes a call order, asks the app what to do when "they" pick up, and opens the sound socket it is told to
+export async function fakeVobiz(appPort) {
+  const v = { dialled: [], calls: new Map(), hungUp: [], keys: new Set(), app: 'theirs', apps: [{ app_id: 'theirs', app_name: 'before' }], onDial: () => 'answer' };
+  const local = u => u.replace(/^(http|ws)s:\/\/[^/]+/, `$1://127.0.0.1:${appPort}`);
+  v.tell = async (url, fields) => {
+    const r = await fetch(local(url), { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields) });
+    return { status: r.status, xml: await r.text() };
+  };
+  // do what the XML says
+  v.obey = (uuid, xml) => {
+    const c = { uuid, xml, got: [], sound: 0, closed: false };
+    v.calls.set(uuid, c);
+    const url = xml.match(/<Stream [^>]*>([^<]+)<\/Stream>/)?.[1];
+    if (!url) return c;
+    if (url.includes('&')) throw new Error('a bare & is not XML');
+    c.ws = new WebSocket(local(url));
+    c.ws.on('open', () => c.ws.send(JSON.stringify({ sequenceNumber: 0, event: 'start', start: { callId: uuid, streamId: 's-' + uuid, tracks: ['inbound'], mediaFormat: { encoding: 'audio/x-mulaw', sampleRate: 8000 } }, extra_headers: '{}' })));
+    c.ws.on('message', m => {
+      c.got.push((m = JSON.parse(m)));
+      if (m.event === 'playAudio') c.sound += Buffer.from(m.media.payload, 'base64').length;
+    });
+    c.ws.on('close', () => (c.closed = true));
+    c.ws.on('error', () => (c.closed = true));
+    c.speak = b => c.ws.send(JSON.stringify({ event: 'media', streamId: 's-' + uuid, media: { track: 'inbound', payload: b.toString('base64') } }));
+    return c;
+  };
+  const server = http.createServer(async (req, res) => {
+    let s = '';
+    for await (const x of req) s += x;
+    v.keys.add(`${req.headers['x-auth-id']}:${req.headers['x-auth-token']}`);
+    const json = o => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(o));
+    if (/\/numbers\?/.test(req.url)) return json({ items: [{ e164: '+910000000000', status: 'active', application_id: v.app }] });
+    if (/\/numbers\/%2B910000000000\/application$/.test(req.url)) return (v.app = req.method === 'DELETE' ? undefined : JSON.parse(s).application_id), json({});
+    if (/\/Application\//.test(req.url)) return req.method === 'GET' ? json({ objects: v.apps }) : (v.apps.push({ app_id: 'ours', ...JSON.parse(s) }), json({ app_id: 'ours' }));
+    if (req.method === 'DELETE') return v.hungUp.push(req.url.split('/').at(-2)), res.writeHead(204).end();
+    const b = JSON.parse(s), uuid = 'out-' + (v.dialled.length + 1);
+    v.dialled.push({ ...b, path: req.url });
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ message: 'Call fired', request_uuid: uuid }));
+    const f = { From: b.from, To: b.to, CallUUID: uuid, Direction: 'outbound' }, what = v.onDial(b.to);
+    if (what === 'answer') v.obey(uuid, (await v.tell(b.answer_url, { ...f, Event: 'StartApp', CallStatus: 'in-progress' })).xml);
+    if (what === 'busy') v.tell(b.hangup_url, { ...f, Event: 'Hangup', CallStatus: 'busy' });
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  v.port = server.address().port;
+  v.close = () => (v.calls.forEach(c => c.ws?.terminate()), server.closeAllConnections(), server.close());
+  return v;
+}
 export const wait = ms => new Promise(r => setTimeout(r, ms));
 export async function until(fn, ms = 5000, what = 'condition') {
   for (const t = Date.now(); Date.now() - t < ms; await wait(10)) {

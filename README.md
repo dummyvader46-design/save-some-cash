@@ -17,6 +17,8 @@ Built for the Sarvam Year-End Hackathon, **Save More Money** track.
 5. **Round two.** Rings the runner-up back: "another shop said 67,000, can you beat it?"
 6. **Result.** Best price, what you save, GST bill, warranty, and the transcript, readable in Roman letters.
 
+Missed the call, or thought of a better price? The shop can ring back: the agent knows who they are and carries on from where the talk stopped. Any other caller hears one polite line.
+
 No phone needed to try it: **play the shopkeeper** in the browser and let it bargain with you.
 
 ## What makes the call feel human
@@ -77,7 +79,9 @@ git config core.hooksPath .githooks
 npm start                   # http://localhost:8787
 ```
 
-That gives you the shop search and "play the shopkeeper". Real phone calls also need a VoiceLink number, a public HTTPS address (`PUBLIC_HOST`), a `STREAM_KEY` and an `OPERATOR_CODE`. Set `TEST_PHONE` to your own number first: every call then rings you instead of a shop.
+That gives you the shop search and "play the shopkeeper". Real phone calls also need a [Vobiz](https://vobiz.ai) or VoiceLink number (`PHONE_LINE` picks which), a public HTTPS address (`PUBLIC_HOST`), a `STREAM_KEY` and an `OPERATOR_CODE`. Set `TEST_PHONE` to your own number first: every call then rings you instead of a shop.
+
+On Vobiz, `node scripts/vobiz.js` shows where the number's incoming calls go; `attach` sends them to this app and `restore` puts them back.
 
 ```bash
 npm test                    # free: uses stand-ins for Sarvam and the phone line
@@ -85,7 +89,7 @@ npm test                    # free: uses stand-ins for Sarvam and the phone line
 
 ## Being a good caller
 
-Calls go out only in shop hours, at most twice a day to a shop, with a daily cap, and never again to a shop that says "don't call". Only someone with the operator code can start real calls. Calls are not recorded; transcripts stay on the server and are deleted after a week.
+Calls go out only in shop hours, at most twice a day to a shop, with a daily cap that also counts shops ringing back, and never again to a shop that says "don't call". Only someone with the operator code can start real calls. Calls are not recorded; transcripts stay on the server and are deleted after a week.
 
 ## Deploying
 

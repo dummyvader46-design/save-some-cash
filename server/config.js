@@ -24,6 +24,8 @@ export const config = {
   googleTtsKey: E.GOOGLE_TTS_KEY || '',
   googleVoice: E.GOOGLE_VOICE || 'Chirp3-HD-Fenrir',
   voicelink: { token: E.VOICELINK_API_TOKEN || '', from: E.VOICELINK_NUMBER || '', base: (E.VOICELINK_API_URL || 'https://app.voicelink.co.in/api').replace(/\/$/, '') },
+  vobiz: { id: E.VOBIZ_AUTH_ID || '', token: E.VOBIZ_AUTH_TOKEN || '', from: E.VOBIZ_NUMBER || '', base: (E.VOBIZ_API_URL || 'https://api.vobiz.ai/api/v1').replace(/\/$/, '') },
+  phoneLine: E.PHONE_LINE === 'vobiz' ? 'vobiz' : 'voicelink', // which of the two rings the shops
   streamKey: E.STREAM_KEY || '',
   operatorCode: E.OPERATOR_CODE || '',
   testPhone: E.TEST_PHONE || '',
@@ -40,8 +42,8 @@ export const config = {
 };
 export const voiceReady = () => !!config.sarvamKey && (config.tts === 'google' ? !!config.googleTtsKey : true);
 export const phoneReady = () => {
-  const v = config.voicelink;
-  return !!(voiceReady() && v.token && v.from && config.publicHost && config.streamKey && config.operatorCode);
+  const v = config[config.phoneLine];
+  return !!(voiceReady() && v.token && v.from && v.id !== '' && config.publicHost && config.streamKey && config.operatorCode);
 };
 // what a visitor may read when something breaks: our own plain sentences, never file paths or library errors
 export const friendly = e => (e?.name === 'Error' && !e.code && !/^[\w.]+: |\/(home|Users|api|usr)\//.test(e.message) ? e.message.split('\n')[0].slice(0, 200) : 'Something went wrong on our side. Try again.');

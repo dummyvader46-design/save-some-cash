@@ -7,10 +7,10 @@ import { config, ROOT, log, friendly, voiceReady, phoneReady } from './config.js
 import { lookUpProduct } from './product.js';
 import { suggest, placeAt, inIndia } from './places.js';
 import { LANGS, languagesFor } from './languages.js';
-import { createHunt, getHunt, busyHunts, view, callShops, practise, practiceHunt, pickedUp } from './hunt.js';
+import { createHunt, getHunt, busyHunts, view, callShops, practise, practiceHunt, pickedUp, expected, incoming, missed } from './hunt.js';
 import { wake } from './voice/tts.js';
 import { agentTools, mcp, openapi } from './agents.js';
-import { attach, goodKey } from './phone.js';
+import { attach, goodKey, vobizSays, vobizSound } from './phone.js';
 
 const WEB = path.join(ROOT, 'web');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -45,9 +45,13 @@ function ceiling(what, max) {
   today[what].n++;
   fs.writeFileSync(TODAY, JSON.stringify(today), { mode: 0o600 });
 }
-const body = async req => {
+const text = async req => {
   let s = '';
   for await (const c of req) if ((s += c).length > 2e4) throw Object.assign(new Error('Too long'), { status: 413 });
+  return s;
+};
+const body = async req => {
+  const s = await text(req);
   const o = s ? JSON.parse(s) : {};
   return o && typeof o === 'object' ? o : {};
 };
@@ -110,6 +114,12 @@ const server = http.createServer(async (req, res) => {
   const send = (code, data, type = 'application/json') => (res.writeHead(code, { ...HEADERS, 'content-type': type, 'cache-control': 'no-cache' }), res.end(data));
   try {
     if (url.pathname === '/health') return send(200, JSON.stringify({ ok: true, calls: live, busy: busyHunts() }));
+    // the phone line asking what to do with a call
+    const vb = url.pathname.match(/^\/phone\/vobiz\/(answer|incoming|hangup)$/);
+    if (vb && req.method === 'POST') {
+      if (!goodKey(url.searchParams.get('key'))) return send(403, 'Forbidden', 'text/plain');
+      return send(200, vobizSays(vb[1], url.searchParams.get('call') || '', await text(req), { expected, incoming, missed }), 'text/xml; charset=utf-8');
+    }
     // for other people's AI agents
     if (url.pathname === '/mcp') {
       const from = req.headers.origin;
@@ -165,6 +175,8 @@ server.on('upgrade', (req, socket, head) => {
   });
   const refuse = s => socket.end(`HTTP/1.1 ${s}\r\n\r\n`);
   if (url.pathname === '/phone/audio') return !goodKey(url.searchParams.get('key')) ? refuse('403 Forbidden') : go(ws => attach(ws, pickedUp));
+  const vb = url.pathname.match(/^\/phone\/vobiz\/([\w-]{12})$/);
+  if (vb) return !goodKey(url.searchParams.get('key')) || !expected(vb[1]) ? refuse('403 Forbidden') : go(ws => attach(ws, pickedUp, vobizSound(vb[1])));
   if (url.pathname === '/practice') {
     const h = getHunt(url.searchParams.get('hunt') || '');
     let from;

@@ -81,7 +81,7 @@ test('how long to wait after they pause', async () => {
   assert.ok((await judge('', 'ek minute check karta hoon', async () => null)).hold);
 });
 test('every language has every fixed line', () => {
-  for (const [k, l] of Object.entries(LANGS)) for (const f of ['hello', 'nudge', 'hold', 'bye', 'think']) assert.ok(l[f], `${k} ${f}`);
+  for (const [k, l] of Object.entries(LANGS)) for (const f of ['hello', 'back', 'nudge', 'hold', 'bye', 'think']) assert.ok(l[f], `${k} ${f}`);
   assert.equal(Object.keys(LANGS).length, 10);
 });
 
