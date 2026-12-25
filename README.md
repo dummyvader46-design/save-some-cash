@@ -4,6 +4,8 @@ The shop down the road is often cheaper than the app, but only if you ring aroun
 
 Paste an Amazon or Flipkart link and your area. It finds the shops near you, phones them, speaks their language, checks stock, bargains, and shows you the best price it was really given, with every word of every call.
 
+**Try it: https://save-some-cash.13-207-128-220.sslip.io** (free tries are limited each day)
+
 Built for the Sarvam Year-End Hackathon, **Save More Money** track.
 
 ## How it works
