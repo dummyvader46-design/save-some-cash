@@ -176,3 +176,21 @@ test('a voice that streams over HTTP: phone-format sound, every language, and it
     S.streamFails = false;
   }
 });
+
+test('the voice never raises a size quote and respects a correction', async () => {
+  S.reply = () => 'साइज़ दस के 279 रुपये कर दीजिए। धन्यवाद।';
+  S.judge = () => ({ done: 0.95, hold: 0 });
+  const c = await start({ product: 'Slippers', title: 'Slippers', onlinePrice: 339, preferences: { min: 250, max: 300, below: 280 } });
+  await c.say('हेलो');
+  await until(() => c.us().length === 1);
+  await quiet(c);
+  await c.say('Das ka price rahega do sau chaalis aur gyarah ka price rahega teen sau das.');
+  await until(() => c.us().length === 2);
+  assert.doesNotMatch(c.us()[1].text, /279/);
+  await quiet(c);
+  await c.say('Nahi bataya maine do sau rupaye.');
+  await until(() => c.us().length === 3);
+  assert.match(c.us()[2].text, /गलती/);
+  assert.deepEqual(c.call.quotes, [240, 310]);
+  c.call.end('test');
+});

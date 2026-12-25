@@ -196,7 +196,7 @@ function detail(s) {
   if (r.first_price > r.final_price) bits.push(`down from ${inr(r.first_price)}`);
   if (r.gst_bill) bits.push('GST bill');
   if (r.warranty) bits.push('warranty');
-  return [bits.filter(Boolean).join(', '), r.note].filter(Boolean).join('. ');
+  return [bits.filter(Boolean).join(', '), /^(null|undefined|none)$/i.test(String(r.note).trim()) ? '' : r.note].filter(Boolean).join('. ');
 }
 const AT_ONCE = 3; // the server holds everyone to this too
 const toCall = h => h.shops.filter(s => !s.practice && s.phone && s.fits !== false && ['ready', 'no answer', 'skipped'].includes(s.state));

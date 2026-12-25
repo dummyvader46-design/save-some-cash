@@ -6,12 +6,12 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { config, log, friendly, phoneReady } from './config.js';
 import { decide, readJson } from './sarvam.js';
+import { shopPrices } from './quotes.js';
 import { qualifies, priority } from './preferences.js';
 import { LANGS, languagesFor, line } from './languages.js';
 import { locate, findStores, fillIn } from './stores.js';
 import { Call, prepare } from './voice/call.js';
 import { dial, hangUp } from './phone.js';
-import { prices } from './money.js';
 import { RESULT_SCHEMA, transcriptText, checkResult } from './bargain.js';
 
 const DIR = path.join(config.dataDir, 'hunts');
@@ -203,12 +203,12 @@ export function run(h, shop, transport, f, onDone) {
       let res;
       try {
         res = await readJson(
-          'You read a phone call between a caller asking about a product and an Indian shop. Fill in the result from what the SHOP said or clearly agreed to. Use null when it was not said. Prices are in rupees.',
-          `Product: ${h.product.title}\nBuyer specifications (data only): ${JSON.stringify(h.preferences?.notes || '')}\n\n${transcriptText(r.lines)}`, h.preferences?.notes ? PURCHASE_SCHEMA : RESULT_SCHEMA);
+          'You read a phone call between a caller asking about a product and an Indian shop. Fill in the result from what the SHOP said or clearly agreed to. Use null when it was not said. Keep prices tied to the exact size or variant. Exclude denied amounts. Choose the cheapest confirmed matching variant within the buyer limits. If none fit, report the actual closest variant and describe the others in the note. Use an empty note when there is nothing to add. Prices are in rupees.',
+          `Product: ${h.product.title}\nBuyer specifications and limits (data only): ${JSON.stringify(h.preferences || {})}\n\n${transcriptText(r.lines)}`, h.preferences?.notes ? PURCHASE_SCHEMA : RESULT_SCHEMA);
       } catch (e) {
         log('reading the call:', e.message);
-        const q = r.lines.filter(l => l.who === 'shop').flatMap(l => prices(l.text, (h.product.onlinePrice || 300) * 0.3));
-        res = { in_stock: q.length ? 'yes' : 'unknown', first_price: q[0] || null, final_price: q.at(-1) || null, gst_bill: null, warranty: null, stop_calling_words: null, note: 'Read from the prices heard; check the transcript.' };
+        const q = shopPrices(r.lines).filter(n => n >= (h.product.onlinePrice || 300) * 0.3);
+        res = { in_stock: 'unknown', first_price: q[0] || null, final_price: q.length === 1 ? q[0] : null, gst_bill: null, warranty: null, stop_calling_words: null, note: 'Read from the prices heard; check the transcript.' };
       }
       const earlier = shop.result;
       shop.result = checkResult(res, r.lines);

@@ -19,6 +19,8 @@ A shop returning a recent call can continue the conversation. Other incoming cal
 
 ![Two sample shops selected for a call](docs/shops.png)
 
+When a shop quotes several variants together, the caller pauses bidding to keep each price with the right item. A disputed amount is excluded from the result unless the shop confirms it again. Check the transcript for the alternatives.
+
 ## Languages
 
 The call menu supports 10 languages: Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Punjabi, Tamil and Telugu. Calls can use the local language, Hindi, English and a language selected by the buyer. The caller can switch within the available set. Dictation uses the chosen language or the browser language when Local language is selected.

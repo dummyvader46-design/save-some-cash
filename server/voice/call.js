@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events';
 import { config, log } from '../config.js';
 import { LANGS, line, handover } from '../languages.js';
 import { reply } from '../sarvam.js';
+import { denied, quoteContext } from '../quotes.js';
 import { prices, unclearPrice } from '../money.js';
 import { systemPrompt, turnNote, honest } from '../bargain.js';
 import { Ears } from './stt.js';
@@ -137,7 +138,7 @@ export class Call extends EventEmitter {
       if (!nearlyDone) this.stopTalking(text);
     }
     this.sure = this.quotes.length;
-    const said = prices(text, Math.max(100, (this.facts.onlinePrice || 0) * 0.3));
+    const said = denied(text) ? [] : prices(text, Math.max(100, (this.facts.onlinePrice || 0) * 0.3));
     this.quotes.push(...said.filter(n => !this.facts.onlinePrice || n < this.facts.onlinePrice * 3));
     const incomplete = !said.length && prices(text, 1).some(n => n >= 20 && n < 100);
     this.unsure = incomplete || unclearPrice(text) || (said.length > 0 && this.quotes.length === this.sure);
@@ -249,6 +250,11 @@ export class Call extends EventEmitter {
       else m.push({ role, content: l.text });
     }
     if (m[1]?.role === 'assistant') m.splice(1, 0, { role: 'user', content: '(the shop picks up)' });
+    const context = quoteContext(this.lines, this.facts);
+    if (context.stop) {
+      m.push({ role: 'system', content: context.instruction + ' Speak without any price or amount. This takes precedence over the usual closing checklist.' });
+      return { m, offer: null, noPrice: true, closeHindi: context.closeHindi };
+    }
     const { note, offer } = turnNote(this.facts, this.quotes, this.offers, this.lang, this.unsure);
     if (m.at(-1).role === 'user') m.at(-1).content += `\n${note}`;
     return { m, offer };
@@ -267,7 +273,12 @@ export class Call extends EventEmitter {
       this.quotes.length = this.sure; // a price read out by a machine is not an offer
       return this.notAPerson(v.who);
     }
-    if (v.hold) {
+    if (v.hold && !quoteContext(this.lines, this.facts).stop) {
+      if (this.onHold) {
+        this.dropDraft();
+        this.heard = '';
+        return this.watchSilence();
+      }
       this.heard = '';
       this.onHold = true;
       return this.fixed(line(this.lang, 'hold'));
@@ -292,12 +303,13 @@ export class Call extends EventEmitter {
     }, Math.max(0, ms));
   }
   async write(d) {
-    const { m, offer } = this.messages();
+    const { m, offer, noPrice, closeHindi } = this.messages();
     d.offer = offer;
     let buf = '';
     const add = text => {
       const t = text.replace(/\[[^\]]*\]|[*_#`]/g, '').replace(/\s+/g, ' ').trim();
       if (!t) return;
+      if (noPrice && prices(t).length) return;
       if (!honest(t, this.facts, this.quotes)) return log('not spoken, price is not real:', t);
       const s = { text: t, parts: [], done: false };
       d.sentences.push(s);
@@ -307,6 +319,12 @@ export class Call extends EventEmitter {
         .finally(() => ((s.done = true), this.deliver(d)));
     };
     try {
+      if (closeHindi && this.lang === 'hi-IN') {
+        d.end = true;
+        add(closeHindi);
+        d.written = true;
+        return this.deliver(d);
+      }
       for await (const t of reply(m, d.stop.signal)) {
         buf += t;
         for (let x; (x = buf.match(SENTENCE)); buf = buf.slice(x[0].length)) {
