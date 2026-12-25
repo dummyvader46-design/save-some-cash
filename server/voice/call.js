@@ -4,7 +4,7 @@
 // have finished. If they carry on, the draft is thrown away unheard and a new one starts with everything they said.
 import { EventEmitter } from 'node:events';
 import { config, log } from '../config.js';
-import { LANGS, line } from '../languages.js';
+import { line } from '../languages.js';
 import { reply } from '../sarvam.js';
 import { prices } from '../money.js';
 import { systemPrompt, turnNote, honest } from '../bargain.js';
@@ -16,9 +16,9 @@ import { judge, pauseFor, takesFloor, isListening, isMachine, wordCount } from '
 const SENTENCE = /^([\s\S]*?(?:[?!।…]+|\.(?!\d))(?=\s|$))/;
 
 export class Call extends EventEmitter {
-  constructor({ transport, facts, lang, ears, voice }) {
+  constructor({ transport, facts, lang, langs, ears, voice }) {
     super();
-    Object.assign(this, { transport, facts, lang });
+    Object.assign(this, { transport, facts, lang, langs: langs || [...new Set([lang, 'hi-IN', 'en-IN'])] });
     this.voice = voice || new Voice();
     this.ears = ears || new Ears(facts.product);
     this.lines = [];
@@ -135,11 +135,13 @@ export class Call extends EventEmitter {
     this.heard = (this.heard + ' ' + text).trim();
     this.answer();
   }
-  // they switched language: so do we, once it is clear (short words get mislabelled)
+  // They switched language: so do we, once it is clear. Saaras can listen for one language or for all, not for a few, so the
+  // short list is kept here: a word mislabelled as anything outside it never moves the call.
   follow(lang, sure, text) {
     const l = /-/.test(lang) ? lang : lang && `${lang}-IN`;
-    if (!LANGS[l] || l === this.lang) return (this.other = null);
-    if (sure < 0.75 || wordCount(text) < 3) return;
+    if (!this.langs.includes(l)) return;
+    if (l === this.lang) return (this.other = null);
+    if (sure < 0.85 || wordCount(text) < 4) return;
     if (this.other === l || wordCount(text) >= 6) {
       this.lang = l;
       this.other = null;

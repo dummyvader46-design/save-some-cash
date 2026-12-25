@@ -1,33 +1,63 @@
-// The phone line (Vobiz): place a call, connect its sound to a Call, hang up.
+// The phone line (VoiceLink): place a call, and connect its sound to a Call.
+// The line speaks A-law in 20 ms frames, quietly; the rest of the app speaks mu-law.
 import crypto from 'node:crypto';
 import { config, log } from './config.js';
+import { mulawToAlaw, alawToMulaw } from './voice/audio.js';
 
-const api = async (method, path, body) => {
-  const { id, token, base } = config.vobiz;
-  const r = await fetch(`${base}/Account/${encodeURIComponent(id)}/${path}`, {
-    method, signal: AbortSignal.timeout(15000),
-    headers: { 'X-Auth-ID': id, 'X-Auth-Token': token, 'content-type': 'application/json' },
-    body: body && JSON.stringify(body),
-  });
-  if (!r.ok) throw new Error(`The phone carrier refused: ${r.status} ${(await r.text()).slice(0, 140)}`);
-  return r.json().catch(() => ({}));
-};
 export const goodKey = k => {
   const a = Buffer.from(String(k || '')), b = Buffer.from(config.streamKey);
   return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 export async function dial(to, callId) {
-  const q = new URLSearchParams({ key: config.streamKey, call: callId });
-  const at = `https://${config.publicHost}/phone`;
-  await api('POST', 'Call/', { from: config.vobiz.from, to, answer_url: `${at}/answer?${q}`, answer_method: 'POST', hangup_url: `${at}/hangup?${q}`, hangup_method: 'POST' });
+  const { base, token, from } = config.voicelink;
+  const r = await fetch(`${base}/v1/add_lead`, {
+    method: 'POST', signal: AbortSignal.timeout(15000),
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({
+      did_number: from.replace(/\D/g, ''), customer_number: to.replace(/\D/g, '').slice(-10), country_code: '91',
+      websocket_url: `wss://${config.publicHost}/phone/audio?key=${config.streamKey}`,
+      custom_parameters: JSON.stringify({ call: callId }),
+    }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.status === false) throw new Error(`the phone line refused: ${r.status} ${String(j.message || '').slice(0, 140)}`);
 }
-export const answerXml = callId =>
-  `<?xml version="1.0" encoding="UTF-8"?><Response><Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000" extraHeaders="key=${config.streamKey},call=${callId}">wss://${config.publicHost}/phone/audio</Stream></Response>`;
 
-// a carrier socket -> onStart(callId, transport) once, then sound
+const FRAME = 160; // 20 ms
+const LEAD_MS = 300; // stay this far ahead of real time, to ride out a slow link
+export class Pacer {
+  constructor(send) {
+    this.send = send;
+    this.clear();
+  }
+  clear() {
+    clearInterval(this.timer);
+    this.timer = null;
+    this.left = Buffer.alloc(0);
+  }
+  play(b) {
+    this.left = Buffer.concat([this.left, b]);
+    if (this.timer) return;
+    // a new stretch of speech starts a new clock; audio that just ran dry carries on with the old one
+    if (!this.t0 || Date.now() > this.t0 + this.sent) (this.t0 = Date.now()), (this.sent = 0);
+    this.timer = setInterval(() => this.tick(), 20);
+    this.tick();
+  }
+  tick() {
+    while (this.left.length >= FRAME && this.sent < Date.now() - this.t0 + LEAD_MS) {
+      this.send(this.left.subarray(0, FRAME));
+      this.left = this.left.subarray(FRAME);
+      this.sent += 20;
+    }
+    if (this.left.length < FRAME) clearInterval(this.timer), (this.timer = null);
+  }
+}
+
+// a line's socket (its key already checked) -> onStart(callId, transport) once, then sound both ways
 export function attach(ws, onStart) {
-  let call, streamId, sid;
-  const send = o => ws.readyState === 1 && ws.send(JSON.stringify(o));
+  let call, streamSid;
+  const send = o => ws.readyState === 1 && ws.send(JSON.stringify({ ...o, streamSid }));
+  const out = new Pacer(f => send({ event: 'media', media: { payload: mulawToAlaw(f).toString('base64') } }));
   const timer = setTimeout(() => !call && ws.close(), 10000);
   ws.on('message', raw => {
     let m;
@@ -37,22 +67,25 @@ export function attach(ws, onStart) {
       return;
     }
     if (m.event === 'start' && !call) {
-      const h = {};
-      const eh = typeof m.extra_headers === 'object' ? JSON.stringify(m.extra_headers) : String(m.extra_headers || '');
-      for (const x of eh.replace(/["{}]/g, '').matchAll(/([\w-]+)\s*[:=]\s*([^,]+)/g)) h[x[1].replace(/^X-VH-/i, '').toLowerCase()] = x[2].trim();
-      if (!goodKey(h.key)) return log('phone: a stream without our key was closed'), ws.close();
-      ({ streamId, callId: sid } = m.start);
-      call = onStart(h.call, {
-        play: b => send({ event: 'playAudio', streamId, media: { contentType: 'audio/x-mulaw', sampleRate: 8000, payload: b.toString('base64') } }),
-        clear: () => send({ event: 'clearAudio', streamId }),
-        hangup: () => {
-          api('DELETE', `Call/${encodeURIComponent(sid)}/`).catch(e => log('hang up:', e.message));
-          setTimeout(() => ws.close(), 500);
-        },
+      const s = m.start || m;
+      let p = s.customParameters || s.custom_parameters || {};
+      if (typeof p === 'string') {
+        try {
+          p = JSON.parse(p);
+        } catch {
+          p = {};
+        }
+      }
+      streamSid = m.streamSid || s.streamSid;
+      call = onStart(String(p.call || ''), {
+        play: b => out.play(b),
+        clear: () => (out.clear(), send({ event: 'clear' })),
+        hangup: () => (out.clear(), setTimeout(() => ws.close(), 250)),
       });
       if (!call) ws.close();
-    } else if (m.event === 'media') call?.hear(Buffer.from(m.media.payload, 'base64'));
+    } else if (m.event === 'media' && m.media?.payload) call?.hear(alawToMulaw(Buffer.from(m.media.payload, 'base64')));
+    else if (m.event === 'stop') call?.end('they hung up');
   });
-  ws.on('close', () => (clearTimeout(timer), call?.end('they hung up')));
+  ws.on('close', () => (clearTimeout(timer), out.clear(), call?.end('they hung up')));
   ws.on('error', e => log('phone socket', e.message));
 }

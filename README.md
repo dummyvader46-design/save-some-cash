@@ -13,7 +13,7 @@ Built for the Sarvam Year-End Hackathon, **Save More Money** track.
 3. **Shops.** Finds shops of the right kind inside your radius, with phone numbers.
 4. **Round one.** Rings them two at a time. Each call knows the online price and the best price another shop has already given.
 5. **Round two.** Rings the runner-up back: "another shop said 67,000, can you beat it?"
-6. **Result.** Best price, what you save, GST bill, warranty, and the transcript in your language.
+6. **Result.** Best price, what you save, GST bill, warranty, and the transcript, readable in Roman letters.
 
 No phone needed to try it: **play the shopkeeper** in the browser and let it bargain with you.
 
@@ -30,12 +30,13 @@ No phone needed to try it: **play the shopkeeper** in the browser and let it bar
 
 | Product | What it does here | Code |
 | --- | --- | --- |
-| Saaras v4 (realtime) | Hears the shopkeeper, any language, code-mixed | [server/voice/stt.js](server/voice/stt.js) |
+| Saaras v4 (realtime) | Hears the shopkeeper in any language, written in Roman letters | [server/voice/stt.js](server/voice/stt.js) |
 | Sarvam 105B Conversations | Writes each reply during the call | [server/sarvam.js](server/sarvam.js) |
 | Sarvam 105B | Reads the finished call into stock, price, bill, warranty | [server/hunt.js](server/hunt.js) |
 | Sarvam Prism | Has the speaker finished? Are we on hold? What kind of shop sells this? | [server/voice/turns.js](server/voice/turns.js) |
 | Bulbul | The voice, streamed over a socket | [server/voice/tts.js](server/voice/tts.js) |
-| Mayura | Transcripts in the language you read | [server/index.js](server/index.js) |
+
+The location sets the languages of a call: the local one, Hindi and English (in Karnataka: Kannada, Hindi, English). The agent opens in the local one and follows the shopkeeper within that list.
 
 Set up for Hindi, English, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil and Telugu.
 
@@ -51,7 +52,7 @@ git config core.hooksPath .githooks
 npm start                   # http://localhost:8787
 ```
 
-That gives you the shop search and "play the shopkeeper". Real phone calls also need a Vobiz number, a public HTTPS address (`PUBLIC_HOST`), a `STREAM_KEY` and an `OPERATOR_CODE`. Set `TEST_PHONE` to your own number first: every call then rings you instead of a shop.
+That gives you the shop search and "play the shopkeeper". Real phone calls also need a VoiceLink number, a public HTTPS address (`PUBLIC_HOST`), a `STREAM_KEY` and an `OPERATOR_CODE`. Set `TEST_PHONE` to your own number first: every call then rings you instead of a shop.
 
 ```bash
 npm test                    # free: uses stand-ins for Sarvam and the phone line

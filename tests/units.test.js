@@ -14,7 +14,7 @@ const { LANGS } = await import('../server/languages.js');
 test('prices as people say them', () => {
   for (const [s, want] of [
     ['sir 21.5k last', [21500]], ['twenty one thousand five hundred', [21500]], ['इक्कीस हज़ार आठ सौ', [21800]], ['₹1,05,000', [105000]],
-    ['iPhone 16 128 GB ka 69,900 hai', [69900]], ['23,500 bolna, 22,000 final', [23500, 22000]], ['5 baje aana, 2 saal warranty', []],
+    ['iPhone 16 128 GB ka 69,900 hai', [69900]], ['23,500 bolna, 22,000 final', [23500, 22000]], ['unhattar hazaar nau sau', [69900]], ['sattar hazaar', [70000]], ['5 baje aana, 2 saal warranty', []],
   ]) assert.deepEqual(prices(s), want, s);
 });
 test('only Amazon and Flipkart links are ever opened', () => {
@@ -94,8 +94,20 @@ test('area suggestions: India only, no repeats, suburbs before villages', async 
   assert.equal(toPlace(f('8th Main Road', 'tertiary', 'Karnataka', { locality: 'Koramangala 4th Block', county: 'Bangalore South' }), true).label, 'Koramangala 4th Block, Bangalore South, Karnataka');
   assert.ok(inIndia({ lat: 12.9, lng: 77.6 }) && !inIndia({ lat: 51, lng: 0 }) && !inIndia({ lat: '12', lng: 77 }) && !inIndia(null));
 });
-test('odd language and state names find nothing', async () => {
-  const { localLanguage } = await import('../server/languages.js');
+test('a place gives the local language, Hindi and English; odd names find nothing', async () => {
+  const { localLanguage, languagesFor } = await import('../server/languages.js');
   assert.equal(LANGS.constructor, undefined);
   assert.equal(localLanguage('constructor'), 'hi-IN');
+  assert.deepEqual(languagesFor('Karnataka'), ['kn-IN', 'hi-IN', 'en-IN']);
+  assert.deepEqual(languagesFor('Delhi'), ['hi-IN', 'en-IN']);
+  assert.deepEqual(languagesFor('Karnataka', 'ta-IN'), ['ta-IN', 'kn-IN', 'hi-IN', 'en-IN']);
+});
+
+test('phone audio survives the trip through A-law, louder', async () => {
+  const { toPcm, mulawToAlaw, alawToMulaw } = await import('../server/voice/audio.js');
+  const v = b => toPcm(Buffer.from([b])).readInt16LE(0);
+  for (const b of [0x60, 0xe0, 0x50, 0xd0]) {
+    const back = v(alawToMulaw(mulawToAlaw(Buffer.from([b])))[0]);
+    assert.ok(Math.abs(back / v(b) - 5) < 0.5, `${v(b)} -> ${back}`);
+  }
 });

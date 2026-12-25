@@ -16,7 +16,7 @@ export function nextOffer(facts, quotes, offers) {
   return n < quote && n > (offers.at(-1) || 0) ? n : null;
 }
 
-const RIVAL = /online|on line|amazon|flipkart|another|other (shop|store)|elsewhere|ऑनलाइन|अमेज़न|अमेजन|फ्लिपकार्ट|दूसर|ఆన్‌లైన్|ஆன்லைன்|ಆನ್‌ಲೈನ್|ഓൺലൈൻ|অনলাইন|ઓનલાઇન|ਔਨਲਾਈਨ|dusri|doosri|dusre|doosre/i;
+const RIVAL = /online|on line|amazon|flipkart|another|other (shop|store)|elsewhere|ऑनलाइन|अमेज़न|अमेजन|फ्लिपकार्ट|दूसर|ఆన్‌లైన్|ஆன்லைன்|ಆನ್‌ಲೈನ್|ഓൺലൈൻ|অনলাইন|ઓનલાઇન|ਔਨਲਾਈਨ|dusr[aie]|doosr[aie]/i;
 // A sentence that quotes a rival price must quote a real one. Anything else is never spoken.
 export function honest(sentence, facts, quotes) {
   if (!RIVAL.test(sentence)) return true;
@@ -46,6 +46,7 @@ ${rivals.join('\n') || '- No other price is known. Do not claim one.'}
 HOW TO TALK
 - One short sentence, two at most. Ask one thing at a time, then stop and let them talk.
 - Never sound like a script. React to what they just said first. No lists, no headings, no emojis, no brackets.
+- The shop's words reach you in Roman letters. Write YOUR ${LANGS[lang].name} words in their own script and English words in English letters, so they are pronounced right.
 - Write prices as digits with commas, like 21,800.
 - If they are checking something, say a word and wait.
 - If you didn't catch it, say so and ask again. Never guess a price.

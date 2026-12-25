@@ -1,4 +1,4 @@
-// Sarvam over HTTP: live replies (streamed), reading a finished call, decisions (Prism) and translation.
+// Sarvam over HTTP: live replies (streamed), reading a finished call and decisions (Prism).
 import { config, log } from './config.js';
 
 const post = (path, body, signal) =>
@@ -40,8 +40,4 @@ export async function decide(state, questions, ms = 700) {
     log('prism:', e.message.slice(0, 120));
     return null; // every caller has a plain rule to fall back on
   }
-}
-export async function translate(text, to) {
-  const j = await json('/translate', { input: text.slice(0, 1000), source_language_code: 'auto', target_language_code: to, model: 'mayura:v1', mode: 'modern-colloquial' }, 10000);
-  return j.translated_text;
 }

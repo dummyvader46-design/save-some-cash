@@ -2,7 +2,7 @@
 import { decide } from '../sarvam.js';
 
 // "I'm listening" noises. Said while we speak, they never stop us; said after our question, they are an answer.
-const LISTENING = /^(?:(?:h+m+|m+h*m+|uh+ ?huh|haa?n?|han ?ji|ha ?ji|ji|okay|ok|yes|yeah|right|sure|accha+|acha+|achha+|theek(?: hai)?|sari|seri|howdu|avunu|हाँ|हां|हा|जी|हम्म+|अच्छा|ठीक(?: है)?|ओके|हो|ஆமா|சரி|ம்ம்|అవును|సరే|ಹೌದು|ಸರಿ|ഉം|ശരി|হ্যাঁ|আচ্ছা|હા|ਹਾਂ)[\s,.।!?]*)+$/iu;
+const LISTENING = /^(?:(?:h+m+|m+h*m+|uh+ ?huh|haa?n?|han ?ji|ha ?ji|ji|okay|ok|yes|yeah|right|sure|accha+|acha+|achha+|theek(?: hai)?|sari|seri|howdu|haudu|avunu|aama|aamaa|sare|bolo|boliye|हाँ|हां|हा|जी|हम्म+|अच्छा|ठीक(?: है)?|ओके|हो|ஆமா|சரி|ம்ம்|అవును|సరే|ಹೌದು|ಸರಿ|ഉം|ശരി|হ্যাঁ|আচ্ছা|હા|ਹਾਂ)[\s,.।!?]*)+$/iu;
 const UNFINISHED = /(?:\b(?:and|but|or|so|because|the|for|with|if|matlab|aur|lekin|toh|ki|ka|ke|par|um+|uh+)|और|लेकिन|मतलब|तो|कि|का|के|पर|,|\.\.\.|…)\s*$/iu;
 const HOLD = /\b(?:one|ek|1) (?:min|minute|second|sec)|hold on|please wait|just a (?:min|sec)|line pe|check kar|dekh(?:ta|ke|kar) |ruk|एक (?:मिनट|सेकंड|सेकेंड)|रुक|होल्ड|चेक कर|देख(?:ता|ते|कर|के) |ஒரு நிமிஷ|ಒಂದು ನಿಮಿಷ|ఒక్క నిమిషం|ഒരു മിനിറ്റ്|এক মিনিট|એક મિનિટ|ਇੱਕ ਮਿੰਟ|एक मिनिट/iu;
 const MACHINE = /press (?:one|two|\d)|dial(?:led|ed)? (?:number|extension)|after the (?:beep|tone)|leave a message|currently (?:busy|switched off|unavailable)|not reachable|voice ?mail|दबाएं|दबाएँ|बीप के बाद/iu;

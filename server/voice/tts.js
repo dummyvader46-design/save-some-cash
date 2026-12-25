@@ -2,6 +2,10 @@
 import { WebSocket } from 'ws';
 import { config, log } from '../config.js';
 
+// Bulbul v4 Flash voices made for conversation in that language; the others use v3's all-round voice
+const SPEAKERS = { 'hi-IN': 'ashutosh_hi_conversational', 'en-IN': 'ashutosh_hi_conversational', 'kn-IN': 'chetan_kn_conversation', 'mr-IN': 'nilesh_mr_conversation', 'ta-IN': 'aravind_ta_ads', 'te-IN': 'tarun_te_narration' };
+const bulbul = lang => (SPEAKERS[lang] ? { model: 'bulbul:v4-flash', speaker: SPEAKERS[lang] } : { model: 'bulbul:v3', speaker: 'shubh' });
+
 let google;
 async function googleSay(text, lang, push, signal) {
   if (!google) {
@@ -33,11 +37,11 @@ export class Voice {
   }
   open(lang) {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${config.sarvamWs}/text-to-speech/ws?model=${encodeURIComponent(config.sarvamTtsModel)}&send_completion_event=true`, { headers: { 'api-subscription-key': config.sarvamKey } });
+      const ws = new WebSocket(`${config.sarvamWs}/text-to-speech/ws?model=${encodeURIComponent(bulbul(lang).model)}&send_completion_event=true`, { headers: { 'api-subscription-key': config.sarvamKey } });
       this.all.add(ws);
       const ping = setInterval(() => ws.readyState === 1 && ws.send('{"type":"ping"}'), 20000);
       ws.on('open', () => {
-        ws.send(JSON.stringify({ type: 'config', data: { language_code: lang === 'or-IN' ? 'od-IN' : lang, speaker: config.sarvamVoice, speech_sample_rate: '8000', output_audio_codec: 'mulaw', min_buffer_size: 30 } }));
+        ws.send(JSON.stringify({ type: 'config', data: { language_code: lang, speaker: bulbul(lang).speaker, speech_sample_rate: '8000', output_audio_codec: 'mulaw', min_buffer_size: 30 } }));
         resolve(ws);
       });
       ws.on('error', reject);

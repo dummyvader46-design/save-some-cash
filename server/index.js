@@ -6,10 +6,9 @@ import { WebSocketServer } from 'ws';
 import { config, ROOT, log, voiceReady, phoneReady } from './config.js';
 import { lookUpProduct } from './product.js';
 import { suggest, placeAt, inIndia } from './places.js';
-import { LANGS } from './languages.js';
-import { translate } from './sarvam.js';
-import { createHunt, getHunt, view, callShops, practise, practiceHunt, pickedUp, notPicked } from './hunt.js';
-import { attach, answerXml, goodKey } from './phone.js';
+import { LANGS, languagesFor } from './languages.js';
+import { createHunt, getHunt, view, callShops, practise, practiceHunt, pickedUp } from './hunt.js';
+import { attach, goodKey } from './phone.js';
 
 const WEB = path.join(ROOT, 'web');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -40,11 +39,14 @@ const isOperator = code => {
 
 const routes = {
   'GET /api/status': () => ({ voice: voiceReady(), phone: phoneReady(), test: !!config.testPhone, languages: Object.entries(LANGS).map(([code, l]) => ({ code, name: l.name })) }),
-  'GET /api/places': req => (limit(req, 'places', 400), suggest(new URL(req.url, 'http://x').searchParams.get('q'))),
-  'GET /api/places/at': req => {
+  'GET /api/places': async req => {
+    limit(req, 'places', 400);
+    return (await suggest(new URL(req.url, 'http://x').searchParams.get('q'))).map(withLangs);
+  },
+  'GET /api/places/at': async req => {
     limit(req, 'pin', 100);
     const q = new URL(req.url, 'http://x').searchParams;
-    return placeAt(q.get('lat'), q.get('lng'));
+    return withLangs(await placeAt(q.get('lat'), q.get('lng')));
   },
   'POST /api/product': async req => (limit(req, 'product', 40), lookUpProduct((await body(req)).input)),
   'POST /api/hunts': async req => {
@@ -70,17 +72,8 @@ const routes = {
     callShops(h, [].concat(b.shopIds || [])).catch(e => log('calls:', e.message));
     return { ok: true };
   },
-  'POST /api/hunts/:id/translate': async (req, i) => {
-    limit(req, 'translate', 30);
-    const b = await body(req);
-    const shop = huntOr404(i).shops.find(s => s.id === b.shopId);
-    if (!shop) throw new Error('No such call');
-    const to = LANGS[b.to] ? b.to : 'en-IN';
-    shop.translated ||= {};
-    const key = `${to}:${shop.lines.length}`;
-    return (shop.translated[key] ||= await Promise.all(shop.lines.slice(0, 80).map(l => translate(l.text, to))));
-  },
 };
+const withLangs = p => ({ ...p, langs: languagesFor(p.state) });
 function cleanProduct(p = {}) {
   const title = String(p.title || '').trim().slice(0, 300), name = String(p.name || '').trim().slice(0, 80);
   if (!title || !name) throw new Error('Tell us what you want to buy');
@@ -93,13 +86,6 @@ const server = http.createServer(async (req, res) => {
   const send = (code, data, type = 'application/json') => (res.writeHead(code, { ...HEADERS, 'content-type': type, 'cache-control': 'no-cache' }), res.end(data));
   try {
     if (url.pathname === '/health') return send(200, JSON.stringify({ ok: true, calls: live }));
-    if (url.pathname.startsWith('/phone/')) {
-      if (!goodKey(url.searchParams.get('key'))) return send(403, '{}');
-      req.resume();
-      const call = String(url.searchParams.get('call')).replace(/[^\w-]/g, '');
-      if (url.pathname === '/phone/answer') return send(200, answerXml(call), 'application/xml');
-      if (url.pathname === '/phone/hangup') return notPicked(call), send(200, '{}');
-    }
     const ev = url.pathname.match(/^\/api\/hunts\/([\w-]+)\/events$/);
     if (ev && req.method === 'GET') {
       const h = huntOr404(ev[1]);
@@ -139,7 +125,7 @@ server.on('upgrade', (req, socket, head) => {
     fn(ws);
   });
   const refuse = s => socket.end(`HTTP/1.1 ${s}\r\n\r\n`);
-  if (url.pathname === '/phone/audio') return go(ws => attach(ws, pickedUp));
+  if (url.pathname === '/phone/audio') return !goodKey(url.searchParams.get('key')) ? refuse('403 Forbidden') : go(ws => attach(ws, pickedUp));
   if (url.pathname === '/practice') {
     const h = getHunt(url.searchParams.get('hunt') || '');
     let from;

@@ -103,10 +103,14 @@ test('a false rival price is dropped, the true part is spoken', async () => {
   assert.ok(!S.spoken.some(t => t.includes('60,000')));
   c.call.end('test');
 });
-test('follows them into another language', async () => {
+test('follows them into English, but never outside the short list', async () => {
   const c = await start();
   await c.say('Hello');
   await until(() => c.us().length === 1);
+  await quiet(c);
+  await c.say('illa sir stock ippo illa naalai varum', { lang: 'ta-IN' });
+  await until(() => c.us().length === 2);
+  assert.equal(c.call.lang, 'hi-IN');
   await quiet(c);
   await c.say('sir I do not speak Hindi please tell me', { lang: 'en-IN' });
   assert.equal(await until(() => c.call.lang === 'en-IN' && c.call.lang), 'en-IN');

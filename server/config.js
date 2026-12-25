@@ -22,9 +22,7 @@ export const config = {
   tts: E.TTS_PROVIDER || 'sarvam',
   googleTtsKey: E.GOOGLE_TTS_KEY || '',
   googleVoice: E.GOOGLE_VOICE || 'Chirp3-HD-Fenrir',
-  sarvamTtsModel: E.SARVAM_TTS_MODEL || 'bulbul:v3',
-  sarvamVoice: E.SARVAM_VOICE || 'shubh',
-  vobiz: { id: E.VOBIZ_AUTH_ID || '', token: E.VOBIZ_AUTH_TOKEN || '', from: E.VOBIZ_FROM || '', base: E.VOBIZ_API_BASE || 'https://api.vobiz.ai/api/v1' },
+  voicelink: { token: E.VOICELINK_API_TOKEN || '', from: E.VOICELINK_NUMBER || '', base: (E.VOICELINK_API_URL || 'https://app.voicelink.co.in/api').replace(/\/$/, '') },
   streamKey: E.STREAM_KEY || '',
   operatorCode: E.OPERATOR_CODE || '',
   testPhone: E.TEST_PHONE || '',
@@ -33,12 +31,13 @@ export const config = {
   storeSource: E.STORE_SOURCE || 'browser',
   placesKey: E.GOOGLE_PLACES_KEY || '',
   chromePath: E.CHROME_PATH || '',
+  ringMs: +(E.RING_MS || 60000),
   maxCallMs: 4 * 60e3,
 };
 export const voiceReady = () => !!config.sarvamKey && (config.tts === 'google' ? !!config.googleTtsKey : true);
 export const phoneReady = () => {
-  const v = config.vobiz;
-  return !!(voiceReady() && v.id && v.token && v.from && config.publicHost && config.streamKey && config.operatorCode);
+  const v = config.voicelink;
+  return !!(voiceReady() && v.token && v.from && config.publicHost && config.streamKey && config.operatorCode);
 };
 export const log = (...a) => console.log(new Date().toISOString().slice(11, 23), ...a);
 fs.mkdirSync(config.dataDir, { recursive: true });

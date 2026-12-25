@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { config, log, phoneReady } from './config.js';
 import { decide, readJson } from './sarvam.js';
-import { LANGS, localLanguage, line } from './languages.js';
+import { LANGS, languagesFor, line } from './languages.js';
 import { locate, findStores } from './stores.js';
 import { Call, prepare } from './voice/call.js';
 import { dial } from './phone.js';
@@ -100,7 +100,8 @@ export async function createHunt({ product, area, at, radiusKm, lang }) {
   (async () => {
     const [place, kind] = await Promise.all([at || locate(area), shopKind(product.title)]);
     h.place = place;
-    h.lang ||= localLanguage(place.state);
+    h.langs = languagesFor(place.state, h.lang);
+    h.lang = h.langs[0];
     h.message = `Reading the map for ${kind}`;
     changed(h);
     const found = await findStores(kind, place, h.radiusKm);
@@ -118,7 +119,7 @@ export async function createHunt({ product, area, at, radiusKm, lang }) {
 
 const facts = (h, shop, extra = {}) => ({ product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
 export function run(h, shop, transport, f, onDone) {
-  const call = new Call({ transport, facts: f, lang: h.lang });
+  const call = new Call({ transport, facts: f, lang: h.lang, langs: h.langs });
   Object.assign(shop, { state: 'talking', lines: [], heardPrice: null });
   changed(h);
   call.on('line', () => ((shop.lines = call.lines.map(({ who, text }) => ({ who, text })).filter(l => l.text)), changed(h)));
@@ -178,9 +179,9 @@ function ring(h, shop, extra) {
       if (!shop.result) shop.state = 'no answer';
       changed(h);
       done();
-    }, 50000);
+    }, config.ringMs);
     const finish = () => (clearTimeout(giveUp), done());
-    waiting.set(callId, { start: t => (clearTimeout(giveUp), run(h, shop, t, f, finish)), missed: () => { if (!shop.result) shop.state = 'no answer'; changed(h); finish(); } });
+    waiting.set(callId, { start: t => (clearTimeout(giveUp), run(h, shop, t, f, finish)) });
     shop.state = 'ringing';
     changed(h);
     prepare(f, h.lang);
@@ -201,11 +202,6 @@ export const pickedUp = (callId, transport) => {
   const w = waiting.get(callId);
   waiting.delete(callId);
   return w?.start(transport);
-};
-export const notPicked = callId => {
-  const w = waiting.get(callId);
-  waiting.delete(callId);
-  w?.missed();
 };
 export async function callShops(h, shopIds) {
   if (!phoneReady()) throw new Error('The phone line is not set up on this server.');

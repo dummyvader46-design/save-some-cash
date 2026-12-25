@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
-let status = {}, product = null, hunt = null, open = null, events = null, english = null, picked = new Set(), touched = false;
+let status = {}, product = null, hunt = null, open = null, events = null, picked = new Set(), touched = false;
 
 async function api(path, data) {
   const r = await fetch(path, data ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : {});
@@ -20,8 +20,15 @@ async function busy(button, label, fn) {
 
 api('/api/status').then(s => {
   status = s;
-  for (const l of s.languages) $('lang').add(new Option(l.name, l.code));
+  drawLangs();
 }).catch(fail);
+// what is spoken there: the local language first, then Hindi and English. Every language until we know where.
+function drawLangs() {
+  const names = Object.fromEntries((status.languages || []).map(l => [l.code, l.name]));
+  const was = $('lang').value, codes = spot?.langs || Object.keys(names);
+  $('lang').replaceChildren(new Option(spot?.langs ? `Local (${names[codes[0]]})` : 'Local language', ''), ...codes.slice(spot?.langs ? 1 : 0).map(c => new Option(names[c], c)));
+  $('lang').value = codes.includes(was) && (!spot?.langs || was !== codes[0]) ? was : '';
+}
 
 // ---- where: suggestions, my location, or a pin on the map ----
 let spot = null; // { label, lat, lng, state } once an area is really chosen
@@ -29,6 +36,7 @@ let map = null, L = null, pin = null, circle = null, shopPins = null, asked = 0,
 const get = path => api(path);
 function choose(p, { move = true } = {}) {
   spot = p;
+  drawLangs();
   $('area').value = p.label;
   closeList();
   fail();
@@ -56,7 +64,7 @@ function drawList() {
   active >= 0 ? $('area').setAttribute('aria-activedescendant', `place${active}`) : $('area').removeAttribute('aria-activedescendant');
 }
 $('area').oninput = () => {
-  spot = null;
+  if (spot) (spot = null), drawLangs();
   clearTimeout(typing);
   const q = $('area').value.trim(), n = ++asked;
   if (q.length < 3) return closeList();
@@ -122,7 +130,7 @@ function drawShops(h) {
     if (!s.lat) continue;
     const live = ['ringing', 'talking', 'reading'].includes(s.state), win = h.best?.shopId === s.id;
     const m = L.marker([s.lat, s.lng], { icon: dot(`pin${win ? ' win' : live ? ' busy' : picked.has(s.id) ? '' : ' off'}${s.id === open ? ' open' : ''}`, 18), title: s.name, alt: s.name, zIndexOffset: win || live ? 500 : 0 });
-    m.on('click', () => { open = s.id; english = null; show(hunt); });
+    m.on('click', () => { open = s.id; show(hunt); });
     shopPins.addLayer(m);
   }
 }
@@ -143,7 +151,7 @@ async function readProduct() {
 }
 function follow(h) {
   events?.close();
-  picked = new Set(); touched = false; open = null; english = null;
+  picked = new Set(); touched = false; open = null;
   show(h);
   $('result').hidden = false;
   events = new EventSource(`/api/hunts/${h.id}/events`);
@@ -162,7 +170,7 @@ $('form').onsubmit = e => {
 $('practice').onclick = () => busy($('practice'), 'getting ready…', async () => {
   if (!status.voice) throw new Error('The voice is not switched on yet on this server.');
   await readProduct();
-  follow(await api('/api/practice', { product, lang: $('lang').value || 'hi-IN' }));
+  follow(await api('/api/practice', { product, lang: $('lang').value || spot?.langs?.[0] || 'hi-IN' }));
   await talk();
 });
 
@@ -199,7 +207,7 @@ function show(h) {
     sub.append(el('span', ['ringing', 'talking'].includes(s.state) ? 'live' : '', detail(s)));
     if (!s.practice) sub.append(` · ${s.km} km${s.rating ? ` · ${s.rating}★` : ''}`);
     row.append(box, name, el('span', 'price', s.result?.final_price ? inr(s.result.final_price) : ''), sub);
-    row.onclick = () => { open = s.id; english = null; show(hunt); };
+    row.onclick = () => { open = s.id; show(hunt); };
     return row;
   }));
   const real = h.shops.some(s => s.phone);
@@ -214,21 +222,12 @@ function show(h) {
 function drawLines() {
   const s = hunt.shops.find(x => x.id === open);
   $('who').textContent = s ? s.name : 'Conversation';
-  $('translate').hidden = !s?.lines.length || s.state === 'talking' || !status.voice;
   const box = $('lines');
   const stuck = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   if (!s?.lines.length) return box.replaceChildren(el('p', 'empty', s ? 'Nothing said yet.' : 'Every call shows up here, word by word, as it happens.'));
-  box.replaceChildren(...s.lines.map((l, i) => {
-    const d = el('div', `l ${l.who}`, l.text);
-    if (english?.[i] && english[i] !== l.text) d.append(el('small', '', english[i]));
-    return d;
-  }));
+  box.replaceChildren(...s.lines.map(l => el('div', `l ${l.who}`, l.text)));
   if (stuck) box.scrollTop = box.scrollHeight;
 }
-$('translate').onclick = () => busy($('translate'), 'Translating…', async () => {
-  english = await api(`/api/hunts/${hunt.id}/translate`, { shopId: open, to: 'en-IN' });
-  drawLines();
-});
 $('call').onclick = async () => {
   fail();
   try {

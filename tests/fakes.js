@@ -15,7 +15,6 @@ export async function fakeSarvam() {
       for (const [k, q] of Object.entries(b.questions)) answers[k] = q.type === 'noul' ? { type: 'noul', noul: j[k] ?? 0.5 } : { type: 'choice', choice: Object.keys(q.criteria)[0], confidence: 0.1 };
       return json({ model: b.model, answers });
     }
-    if (req.url === '/translate') return json({ translated_text: 'EN:' + b.input });
     if (req.url === '/v2/chat/completions') {
       if (!b.stream) return json({ choices: [{ message: { content: JSON.stringify(f.read(b.messages)) } }] });
       f.chats.push(b.messages);
@@ -62,26 +61,25 @@ export async function fakeSarvam() {
   f.close = () => (wss.clients.forEach(c => c.terminate()), server.closeAllConnections(), server.close());
   return f;
 }
-export async function fakeCarrier(appPort, streamKey) {
-  const c = { dialled: [], hungUp: 0, events: [], onDial: () => 'answer' };
+export async function fakeCarrier(appPort) {
+  const c = { dialled: [], sockets: [], frames: [], closed: 0, onDial: () => 'answer' };
   const server = http.createServer(async (req, res) => {
     let s = '';
     for await (const x of req) s += x;
-    res.end('{}');
-    if (req.method === 'DELETE') return c.hungUp++;
     const b = JSON.parse(s);
-    c.dialled.push(b.to);
-    const local = u => u.replace(/^https:\/\/[^/]+/, `http://127.0.0.1:${appPort}`);
-    if (c.onDial(b.to) !== 'answer') return void fetch(local(b.hangup_url), { method: 'POST' });
-    const xml = await (await fetch(local(b.answer_url), { method: 'POST' })).text();
-    const ws = new WebSocket(`ws://127.0.0.1:${appPort}/phone/audio`);
-    ws.on('open', () => ws.send(JSON.stringify({ event: 'start', start: { streamId: 's', callId: 'c' }, extra_headers: xml.match(/extraHeaders="([^"]*)/)[1] })));
-    ws.on('message', m => c.events.push(JSON.parse(m).event));
-    c.ws = ws;
+    res.setHeader('content-type', 'application/json');
+    res.end('{"status":true,"data":{"outbound_queue_id":1}}');
+    c.dialled.push(b);
+    if (c.onDial(b.customer_number) !== 'answer') return;
+    const ws = new WebSocket(b.websocket_url.replace(/^wss:\/\/[^/]+/, `ws://127.0.0.1:${appPort}`));
+    ws.on('open', () => ws.send(JSON.stringify({ event: 'start', streamSid: 's', start: { customParameters: b.custom_parameters } })));
+    ws.on('message', m => (m = JSON.parse(m)).event === 'media' && c.frames.push(Buffer.from(m.media.payload, 'base64').length));
+    ws.on('close', () => c.closed++);
+    c.sockets.push(ws);
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   c.port = server.address().port;
-  c.close = () => (c.ws?.terminate(), server.closeAllConnections(), server.close());
+  c.close = () => (c.sockets.forEach(w => w.terminate()), server.closeAllConnections(), server.close());
   return c;
 }
 export const wait = ms => new Promise(r => setTimeout(r, ms));

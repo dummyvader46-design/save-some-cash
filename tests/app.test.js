@@ -12,12 +12,12 @@ const post = (p, b, h = {}) => fetch(base + p, { method: 'POST', headers: { 'con
 before(async () => {
   S = await fakeSarvam();
   port = await freePort();
-  C = await fakeCarrier(port, 'k');
+  C = await fakeCarrier(port);
   dir = fs.mkdtempSync(os.tmpdir() + '/ssc-');
   fs.mkdirSync(dir + '/hunts');
   const shop = (id, name, phone) => ({ id, name, phone, km: 1, rating: 4.5, state: 'ready', lines: [], result: null });
   fs.writeFileSync(dir + '/hunts/abcdefghijkl.json', JSON.stringify({ id: 'abcdefghijkl', product: { title: 'iPhone 16', name: 'iPhone 16', onlinePrice: 69900, source: 'Amazon' }, radiusKm: 5, lang: 'hi-IN', state: 'found', message: '', place: null, shops: [shop('a', 'Alpha', '+919000000001'), shop('b', 'Beta', '+919000000002'), shop('c', 'Gone', '+919000000003')] }));
-  Object.assign(process.env, { PORT: port, DATA_DIR: dir, SARVAM_API_KEY: 'x', TTS_PROVIDER: 'sarvam', SARVAM_HTTP: `http://127.0.0.1:${S.port}`, SARVAM_WS: `ws://127.0.0.1:${S.port}`, VOBIZ_API_BASE: `http://127.0.0.1:${C.port}`, VOBIZ_AUTH_ID: 'i', VOBIZ_AUTH_TOKEN: 't', VOBIZ_FROM: '+910000000000', PUBLIC_HOST: 'x.test', STREAM_KEY: 'k', OPERATOR_CODE: 'open', TEST_PHONE: '', CALL_HOURS: '00:00-24:00' });
+  Object.assign(process.env, { PORT: port, DATA_DIR: dir, SARVAM_API_KEY: 'x', TTS_PROVIDER: 'sarvam', SARVAM_HTTP: `http://127.0.0.1:${S.port}`, SARVAM_WS: `ws://127.0.0.1:${S.port}`, VOICELINK_API_URL: `http://127.0.0.1:${C.port}`, VOICELINK_API_TOKEN: 't', VOICELINK_NUMBER: '+910000000000', RING_MS: '1500', PUBLIC_HOST: 'x.test', STREAM_KEY: 'k', OPERATOR_CODE: 'open', TEST_PHONE: '', CALL_HOURS: '00:00-24:00' });
   base = `http://127.0.0.1:${port}`;
   const { server } = await import('../server/index.js');
   stop = () => (server.closeAllConnections(), server.close());
@@ -34,7 +34,8 @@ const hunt = async () => {
 
 test('closed doors', async () => {
   assert.equal((await post('/api/hunts/abcdefghijkl/call', { shopIds: ['a'], code: 'wrong' })).status, 403);
-  assert.equal((await fetch(base + '/phone/answer?key=nope&call=x', { method: 'POST' })).status, 403);
+  const wrong = new WebSocket(`ws://127.0.0.1:${port}/phone/audio?key=nope`);
+  assert.match((await new Promise(r => wrong.on('error', r))).message, /403/);
   assert.equal((await fetch(base + '/..%2f.env')).status, 404);
   assert.equal((await fetch(base + '/%2e%2e/package.json')).status, 404);
   assert.equal((await post('/api/product', { input: 'https://example.com/x' })).status, 400);
@@ -61,7 +62,8 @@ test('rings the shops, then rings the runner-up back with the real best price', 
   assert.equal(h.best.saved, 3900);
   assert.equal(h.shops.find(s => s.id === 'c').state, 'no answer');
   assert.equal(C.dialled.length, 4);
-  assert.ok(C.hungUp >= 3);
+  await until(() => C.closed === 3, 2000, 'hang-ups');
+  assert.ok(C.frames.length > 20 && C.frames.every(n => n === 160)); // steady 20 ms frames
 });
 test('play the shopkeeper', async () => {
   const n = S.stt.length;

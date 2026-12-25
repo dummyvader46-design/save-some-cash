@@ -11,9 +11,11 @@ export const LANGS = {
   'ta-IN': { name: 'Tamil', hello: 'ஹலோ, வணக்கம்! உங்ககிட்ட {p} கிடைக்குமா?', nudge: 'ஹலோ? கேக்குதா?', hold: 'சரி, பாருங்க.', bye: 'சரி, நன்றி.', think: 'சரி...' },
   'te-IN': { name: 'Telugu', hello: 'హలో, నమస్తే! మీ దగ్గర {p} దొరుకుతుందా?', nudge: 'హలో? వినిపిస్తోందా?', hold: 'సరే, చూడండి.', bye: 'సరే, థాంక్యూ.', think: 'సరే...' },
 };
-const BY_STATE = { Karnataka: 'kn-IN', 'Tamil Nadu': 'ta-IN', Telangana: 'te-IN', 'Andhra Pradesh': 'te-IN', Kerala: 'ml-IN', Maharashtra: 'mr-IN', Gujarat: 'gu-IN', 'West Bengal': 'bn-IN', Punjab: 'pa-IN' };
+const BY_STATE = { Karnataka: 'kn-IN', 'Tamil Nadu': 'ta-IN', Telangana: 'te-IN', 'Andhra Pradesh': 'te-IN', Kerala: 'ml-IN', Maharashtra: 'mr-IN', Gujarat: 'gu-IN', 'West Bengal': 'bn-IN', Punjab: 'pa-IN', Puducherry: 'ta-IN', Tripura: 'bn-IN' };
 // plain lookups: a visitor sending "constructor" as a language finds nothing
 Object.setPrototypeOf(LANGS, null);
 Object.setPrototypeOf(BY_STATE, null);
 export const localLanguage = state => BY_STATE[state] || 'hi-IN';
+// what a call there may be held in: the local language, Hindi and English, plus one the buyer chose. First is what we open in.
+export const languagesFor = (state, chosen) => [...new Set([LANGS[chosen] && chosen, localLanguage(state), 'hi-IN', 'en-IN'].filter(Boolean))];
 export const line = (lang, key, product = '') => (LANGS[lang] || LANGS['hi-IN'])[key].replace('{p}', product);

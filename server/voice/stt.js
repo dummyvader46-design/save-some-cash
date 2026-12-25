@@ -1,4 +1,5 @@
-// The ears: Saaras over Sarvam's realtime socket. Emits start / partial / end / final.
+// The ears: Saaras over Sarvam's realtime socket. Every language arrives in Roman letters, so a short word never turns up in a
+// random script. Emits start / partial / end / final.
 import { EventEmitter } from 'node:events';
 import { WebSocket } from 'ws';
 import { config, log } from '../config.js';
@@ -14,7 +15,7 @@ export class Ears extends EventEmitter {
   }
   connect() {
     const q = new URLSearchParams({
-      model: config.sttModel, language_code: 'auto', stream_type: 'fast', mode: 'codemix', endpointing: 'vad',
+      model: config.sttModel, language_code: 'auto', stream_type: 'fast', mode: 'translit', endpointing: 'vad',
       encoding: 'linear16', sample_rate: '8000', silence_duration_ms: '150', min_speech_duration_ms: '100',
       ...(this.keyterms ? { keyterms: this.keyterms } : {}),
     });
