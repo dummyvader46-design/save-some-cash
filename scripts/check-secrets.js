@@ -9,8 +9,8 @@ const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1e8 
 const files = git(...(staged ? ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'] : ['ls-files', '-z'])).split('\0').filter(Boolean);
 const rules = [
   ['Google key', /AIza[\w-]{30,}/], ['API key', /\b(?:sk|pk|rk)[-_][\w-]{20,}/], ['AWS key', /\bAKIA[A-Z0-9]{16}\b/], ['GitHub token', /\bgh[opsu]_\w{30,}|github_pat_\w+/],
-  ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY/], ['key with a value', /\b[A-Z_]*(?:API_KEY|TTS_KEY|PLACES_KEY|TOKEN|SECRET|STREAM_KEY|OPERATOR_CODE|AUTH_ID)\s*=\s*["']?[A-Za-z0-9_-]{8,}/],
-  ['server address', /\b(?!127\.|0\.0\.0\.0|10\.|192\.168\.|169\.254\.)(?:\d{1,3}\.){3}\d{1,3}\b/],
+  ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY/], ['key with a value', /\b[A-Z_]*(?:API_KEY|TTS_KEY|PLACES_KEY|TOKEN|SECRET|STREAM_KEY|OPERATOR_CODE|TEST_CODE|AUTH_ID)\s*=\s*["']?[A-Za-z0-9_-]{8,}/],
+  ['tester', /\bTESTERS\s*=\s*["']?[^\s:]+:\w{12,}/], ['server address', /\b(?!127\.|0\.0\.0\.0|10\.|192\.168\.|169\.254\.)(?:\d{1,3}\.){3}\d{1,3}\b/],
   ['phone number', /\+91[\s-]?(?!90000|99999|88888|80\s?4567)[6-9]\d{4}[\s-]?\d{5}\b/], ['personal email', /[\w.+-]+@(?:gmail|yahoo|outlook|hotmail)\.com/i],
 ];
 const words = (() => {

@@ -8,6 +8,16 @@ try {
 } catch {} // no .env: run with what the environment has
 
 const E = process.env;
+// "name:code:phone, name:code:phone". Half-filled or guessable ones are left out, and the log never says whose
+function readTesters(list) {
+  const out = [];
+  list.split(',').map(t => t.trim()).forEach((t, i) => {
+    const [name, code = '', phone = ''] = t.split(':').map(x => x.trim()), n = phone.replace(/\D/g, '').match(/^(?:91|0)?([6-9]\d{9})$/);
+    if (name && code.length >= 20 && n && !out.some(o => o.name === name || o.code === code)) out.push({ name, code, phone: '+91' + n[1] });
+    else if (t) console.warn(`TESTERS: entry ${i + 1} left out. Each needs its own name, its own code of 20 or more characters, and a mobile number.`);
+  });
+  return out;
+}
 export const config = {
   port: +E.PORT || 8787,
   bind: E.BIND || '127.0.0.1', // only the web server in front (Caddy) can reach the app
@@ -31,6 +41,7 @@ export const config = {
   streamKey: E.STREAM_KEY || '',
   operatorCode: E.OPERATOR_CODE || '',
   testPhone: E.TEST_PHONE || '',
+  testers: readTesters(E.TESTERS || ''), // their codes ring their own phone, never a shop
   dailyCallCap: +(E.DAILY_CALL_CAP || 30),
   dailyTalks: +(E.DAILY_TALKS || 40), // browser conversations, all visitors together
   dailySearches: +(E.DAILY_SEARCHES || 200),

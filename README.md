@@ -87,6 +87,19 @@ On Vobiz, `node scripts/vobiz.js` shows where the number's incoming calls go; `a
 npm test                    # free: uses stand-ins for Sarvam and the phone line
 ```
 
+## Make a test call
+
+Hear the agent on your own phone, with you as the shopkeeper. You need a tester's code; the phone line's login stays on the server.
+
+```bash
+# in your .env: TEST_CODE=<your code>
+npm run test-call -- "iPhone 16 128 GB" "Koramangala, Bengaluru"
+```
+
+It finds the shops, rings **you** in place of the first one, and prints the conversation as it happens. A tester's code can never ring a shop, in the script, on the site or through an AI agent.
+
+To add a tester, put `name:code:mobile` in `TESTERS` in the server's `.env` (commas between people, codes from `openssl rand -hex 24`) and restart. One call per request, at any hour, within the daily limits.
+
 ## Being a good caller
 
 Calls go out only in shop hours, at most twice a day to a shop, with a daily cap that also counts shops ringing back, and never again to a shop that says "don't call". Only someone with the operator code can start real calls. Calls are not recorded; transcripts stay on the server and are deleted after a week.

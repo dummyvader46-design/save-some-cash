@@ -56,9 +56,11 @@ const body = async req => {
   return o && typeof o === 'object' ? o : {};
 };
 const huntOr404 = i => getHunt(i) || (() => { throw Object.assign(new Error('That search is gone. Start a new one.'), { status: 404 }); })();
-const isOperator = code => {
-  const h = x => crypto.createHash('sha256').update(String(x || '')).digest();
-  return !!config.operatorCode && crypto.timingSafeEqual(h(code), h(config.operatorCode));
+// whose code is it? null: nobody's. A tester's code only ever rings that tester's own phone
+const caller = code => {
+  const h = x => crypto.createHash('sha256').update(String(x || '')).digest(), is = x => crypto.timingSafeEqual(h(code), h(x));
+  const [tester] = config.testers.filter(t => is(t.code));
+  return tester ? { tester } : config.operatorCode && is(config.operatorCode) ? {} : null;
 };
 
 const routes = {
@@ -90,14 +92,16 @@ const routes = {
   },
   'POST /api/hunts/:id/call': async (req, i) => {
     limit(req, 'call', 60);
-    const b = await body(req), h = huntOr404(i);
-    if (!isOperator(b.code)) throw Object.assign(new Error('Real calls need the operator code. You can still play the shopkeeper yourself.'), { status: 403 });
+    const b = await body(req), h = huntOr404(i), who = caller(b.code);
+    if (!who) throw Object.assign(new Error('Real calls need the operator code. You can still play the shopkeeper yourself.'), { status: 403 });
     const name = String(b.name || '').replace(/[\p{C}\s<>{}[\]]+/gu, ' ').trim().slice(0, 80);
     if (name) h.product.name = name; // they may have corrected what we ask for
-    callShops(h, [].concat(b.shopIds || [])).catch(e => log('calls:', e.message));
+    await started(callShops(h, [].concat(b.shopIds || []), who.tester));
     return { ok: true };
   },
 };
+// a refusal comes at once and is shown; the calls themselves take minutes
+const started = calls => (calls.catch(e => log('calls:', e.message)), Promise.race([calls, new Promise(r => setTimeout(r, 100))]));
 const withLangs = p => ({ ...p, langs: languagesFor(p.state) });
 function cleanProduct(p = {}) {
   const clean = (s, n) => String(s || '').replace(/[\p{C}\s<>{}[\]]+/gu, ' ').trim().slice(0, n); // it goes into the agent's instructions: one plain line
@@ -107,7 +111,7 @@ function cleanProduct(p = {}) {
   return { title, name, onlinePrice: n > 0 && n < 1e7 ? n : null, image: /^https:/.test(p.image) ? String(p.image).slice(0, 500) : '', source: ['Amazon', 'Flipkart'].includes(p.source) ? p.source : 'typed' };
 }
 
-const agentCall = agentTools({ limit, ceiling, cleanProduct, isOperator });
+const agentCall = agentTools({ limit, ceiling, cleanProduct, caller, started });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');

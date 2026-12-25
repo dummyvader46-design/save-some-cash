@@ -1,0 +1,138 @@
+// Testers: their code rings their own phone, never a shop, and never each other's.
+import test, { before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import { promisify } from 'node:util';
+import { execFile } from 'node:child_process';
+import { until, wait } from './fakes.js';
+import { start, HUNT } from './vobiz-line.js';
+const ASHA = 'a1'.repeat(12), VIK = 'b2'.repeat(12);
+const REAL = { state: 'done', by: 'shop', result: { in_stock: 'yes', first_price: 68000, final_price: 66000 } }; // rung for real earlier
+let S, V, base, port, dir, config, post, look, call, settled, ledger, listening, ringIn, stop;
+before(async () => ({ S, V, base, port, dir, config, post, look, call, settled, ledger, listening, ringIn, stop } = await start({ a: REAL, d: {}, f: {}, g: {}, h: {} }, { TESTERS: `Asha:${ASHA}:90000 00081, Vik:${VIK}:+919000000082, Short:abc:9000000083, NoPhone:${'z'.repeat(24)}:12` })));
+beforeEach(() => (V.onDial = () => 'answer'));
+after(() => stop());
+
+const v1 = (tool, args, key) => post('/api/v1/' + tool, args, key);
+const testCall = (key, ...shop_ids) => v1('call_shops', { search_id: HUNT, shop_ids, test: true }, key);
+const talk = async (ears, words) => {
+  const ws = await listening(ears);
+  await S.say('हेलो', { ws });
+  await wait(500);
+  if (words) await S.say(words, { ws });
+};
+test('a tester rings only their own phone, on every road in', async () => {
+  assert.deepEqual(config.testers.map(t => t.name), ['Asha', 'Vik']); // a short code or a bad number is left out
+  const n = V.dialled.length, ears = S.stt.length;
+  assert.equal((await testCall(ASHA, 'f')).status, 200);
+  await talk(ears, '61,000 का है।');
+  const s = await settled('f', 'done');
+  assert.equal(s.result.final_price, 61000);
+  V.onDial = () => 'busy';
+  const web = id => post(`/api/hunts/${HUNT}/call`, { shopIds: [].concat(id), code: VIK });
+  assert.equal((await web('g')).status, 200);
+  await settled('g', 'no answer');
+  await post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_shops', arguments: { search_id: HUNT, shop_ids: ['g'] } } }, VIK);
+  await until(() => V.dialled.length === n + 3);
+  await settled('g', 'no answer');
+  assert.deepEqual(V.dialled.slice(n).map(d => d.to), ['+919000000081', '+919000000082', '+919000000082']);
+  assert.equal((await web(['g', 'h'])).status, 400); // one call per request
+  assert.equal((await testCall(ASHA, 'a')).status, 400); // that shop was rung for real: its price stays
+  assert.equal((await look('a')).result.final_price, 66000);
+  assert.equal(V.dialled.length, n + 3);
+});
+test('a wrong code rings nobody, and a test call is never made with the key that rings shops', async () => {
+  const n = V.dialled.length;
+  for (const key of ['', 'nope', ASHA.slice(1), 'abc', 'z'.repeat(24)]) assert.equal((await testCall(key, 'h')).status, 401);
+  assert.equal((await testCall('open', 'h')).status, 403);
+  await wait(50);
+  assert.equal(V.dialled.length, n);
+});
+test('TEST_PHONE and closing time do not hold testers back; the daily limit does', async () => {
+  V.onDial = () => 'busy';
+  Object.assign(config, { testPhone: '+919000000077', callHours: '00:00-00:00' });
+  await testCall(ASHA, 'h');
+  await settled('h', 'no answer');
+  assert.equal(V.dialled.at(-1).to, '+919000000081');
+  Object.assign(config, { testPhone: '', callHours: '00:00-24:00', dailyCallCap: 1 });
+  await testCall(ASHA, 'h');
+  await settled('h', 'skipped');
+  config.dailyCallCap = 30;
+});
+test('two testers never mix: the calls wait in turn, and each rings back into their own', async () => {
+  V.onDial = () => 'answer';
+  const n = V.dialled.length, ears = S.stt.length;
+  await Promise.all([testCall(ASHA, 'f'), testCall(VIK, 'g')]);
+  await talk(ears);
+  await wait(100);
+  assert.equal(V.dialled.length, n + 1); // one at a time
+  V.calls.get('out-' + (n + 1)).ws.close();
+  await talk(ears + 1, '52,000 का है।');
+  await settled('g', 'done');
+  assert.deepEqual(V.dialled.slice(n).map(d => d.to), ['+919000000081', '+919000000082']);
+  await ringIn('+919000000081');
+  await talk(ears + 2, 'अच्छा, 60,000 में ले लो।');
+  const content = await until(() => /THEY PHONED YOU/.test(S.chats.at(-1)[0].content) && S.chats.at(-1)[0].content, 3000, 'the ring-back prompt');
+  assert.doesNotMatch(content, /52,000/); // Vik's price
+  assert.equal((await settled('f', 'done')).result.final_price, 60000);
+  // Vik takes over Asha's shop: they start afresh, and Asha ringing back is a stranger to it
+  await testCall(VIK, 'f');
+  await talk(ears + 3, '59,000 का है।');
+  assert.equal((await settled('f', 'done')).result.first_price, 59000);
+  assert.doesNotMatch((await ringIn('+919000000081')).xml, /Stream/);
+});
+test('a price from a test is never quoted to a real shop, nor shown as the best', async () => {
+  const ears = S.stt.length;
+  await call('d');
+  await talk(ears, '65,000 का है।');
+  await settled('d', 'done');
+  const { content } = S.chats.at(-1)[0];
+  assert.match(content, /Another local shop quoted ₹66,000/);
+  assert.doesNotMatch(content, /59,000|52,000/);
+  const s = await (await v1('get_search', { search_id: HUNT })).json();
+  assert.equal(s.best.price, 65000);
+  assert.deepEqual(s.shops.filter(x => x.test_call).map(x => x.shop_id), ['f', 'g', 'h']);
+});
+test("testers' numbers and names stay out of every answer, the live updates, the log and the saved files", async () => {
+  const said = [], print = console.log;
+  console.log = (...a) => (said.push(a.join(' ')), print(...a));
+  V.onDial = () => 'refuse';
+  await testCall(ASHA, 'h');
+  await settled('h', 'skipped');
+  console.log = print;
+  assert.ok(said.some(l => l.includes('dial:') && l.includes('(number)')));
+  const live = await fetch(`${base}/api/hunts/${HUNT}/events`), rd = live.body.getReader();
+  said.push(new TextDecoder().decode((await rd.read()).value));
+  await rd.cancel();
+  said.push(await (await v1('get_search', { search_id: HUNT })).text(), await (await fetch(base + '/api/status')).text());
+  for (const id of ['f', 'g', 'h']) said.push(await (await v1('get_conversation', { search_id: HUNT, shop_id: id })).text());
+  assert.doesNotMatch(said.join('\n'), /00000 ?0?8[12]|Asha|Vik|a1a1|b2b2/);
+  await wait(600);
+  assert.doesNotMatch(fs.readFileSync(`${dir}/hunts/${HUNT}.json`, 'utf8') + fs.readFileSync(dir + '/calls.json', 'utf8'), /00000 ?0?8[12]/);
+});
+test('npm run test-call: finds shops, rings the tester, prints the talk, and needs no phone login', async () => {
+  V.onDial = () => 'answer';
+  const seen = [], j = (res, o) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(o));
+  // the site in front, with the shop search (which needs the internet) answered here
+  const front = http.createServer(async (req, res) => {
+    let b = '';
+    for await (const c of req) b += c;
+    seen.push([req.url, req.headers.authorization]);
+    if (req.url.endsWith('find_shops')) return j(res, { search_id: HUNT, state: 'found', shops: [{ shop_id: 'x', can_call: false }, { shop_id: 'g', name: 'Shop g', can_call: true }] });
+    const r = await fetch(base + req.url, { method: 'POST', headers: { 'content-type': 'application/json', ...(req.headers.authorization && { authorization: req.headers.authorization }) }, body: b });
+    res.writeHead(r.status, { 'content-type': 'application/json' }).end(await r.text());
+  });
+  await new Promise(r => front.listen(0, '127.0.0.1', r));
+  const run = env => promisify(execFile)(process.execPath, ['scripts/test-call.js', 'iPhone 16', 'Koramangala'], { env: { PATH: process.env.PATH, SITE_URL: `http://127.0.0.1:${front.address().port}`, ...env } });
+  const ears = S.stt.length, going = run({ TEST_CODE: VIK });
+  await talk(ears, '51,000 का है।');
+  const { stdout } = await going;
+  assert.equal(V.dialled.at(-1).to, '+919000000082');
+  assert.match(stdout, /Pick up as the shopkeeper of "Shop g"[\s\S]*You: 51,000[\s\S]*Best price: ₹51,000/);
+  assert.ok(seen.every(([url, key]) => !key || url.endsWith('call_shops'))); // the code goes only where it is needed
+  const n = V.dialled.length;
+  await assert.rejects(run({ TEST_CODE: 'open' }), /cannot make a test call/); // even with the operator's code
+  assert.equal(V.dialled.length, n);
+  front.close();
+});

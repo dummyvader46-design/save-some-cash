@@ -1,6 +1,6 @@
 // The same product for other people's AI agents: four tools, served over MCP (/mcp) and as plain JSON (/api/v1/<tool>).
 // Searching is open, within the site's daily limits. Ringing shops needs the operator code, sent as "Authorization: Bearer <code>".
-import { config, log, friendly, phoneReady } from './config.js';
+import { config, friendly, phoneReady } from './config.js';
 import { lookUpProduct } from './product.js';
 import { LANGS } from './languages.js';
 import { createHunt, getHunt, view, callShops } from './hunt.js';
@@ -35,8 +35,8 @@ export const TOOLS = [
   },
   {
     name: 'call_shops', title: 'Ring shops and bargain',
-    description: 'Phones real shops and bargains for the product, two at a time, then rings the runner-up back with the best price. This disturbs real people, so show the user the shops and get their yes first. Needs an access key. Returns at once; follow it with get_search.',
-    inputSchema: { type: 'object', required: ['search_id', 'shop_ids'], properties: { search_id, shop_ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 30, description: 'shop_id values from the search: one shop, a few, or all of them' } } },
+    description: 'Phones real shops and bargains for the product, two at a time, then rings the runner-up back with the best price. This disturbs real people, so show the user the shops and get their yes first. Needs an access key. With a tester\'s key it rings only that tester\'s own phone, one shop per request. Returns at once; follow it with get_search.',
+    inputSchema: { type: 'object', required: ['search_id', 'shop_ids'], properties: { search_id, shop_ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 30, description: 'shop_id values from the search: one shop, a few, or all of them' }, test: { type: 'boolean', description: 'true: refuse unless the key is a tester\'s, so no real shop can ring' } } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   },
   {
@@ -52,7 +52,7 @@ const summary = h => {
   return {
     search_id: v.id, state: v.state, message: v.message, product: v.product.name, online_price: v.product.onlinePrice, area: v.place?.label || '', language: LANGS[v.lang]?.name || '',
     best: v.best && { shop_id: v.best.shopId, shop: v.best.name, price: v.best.price, saved_vs_online: v.best.saved, bargained_off: v.best.bargained },
-    shops: v.shops.map(s => ({ shop_id: s.id, name: s.name, distance_km: s.km, rating: s.rating, phone: s.phone || undefined, website: s.website || undefined, map: s.url, can_call: !!s.phone, likely_sells_it: s.fits, status: s.state, answered_by: s.answeredBy || undefined, why_not_called: s.skipped, result: s.result || undefined })),
+    shops: v.shops.map(s => ({ shop_id: s.id, name: s.name, distance_km: s.km, rating: s.rating, phone: s.phone || undefined, website: s.website || undefined, map: s.url, can_call: !!s.phone, likely_sells_it: s.fits, status: s.state, answered_by: s.answeredBy || undefined, why_not_called: s.skipped, result: s.result || undefined, test_call: s.test })),
   };
 };
 const search = i => getHunt(String(i || '')) || (() => { throw fail('That search is gone. Start a new one with find_shops.', 404); })();
@@ -66,8 +66,8 @@ const settled = (h, seconds) => new Promise(done => {
   h.on('change', look);
 });
 
-// limit, ceiling, cleanProduct and isOperator are the site's own rules: agents get no way round them
-export function agentTools({ limit, ceiling, cleanProduct, isOperator }) {
+// limit, ceiling, cleanProduct, caller and started are the site's own rules: agents get no way round them
+export function agentTools({ limit, ceiling, cleanProduct, caller, started }) {
   const run = {
     async find_shops(a, req) {
       limit(req, 'hunt', 12);
@@ -89,13 +89,13 @@ export function agentTools({ limit, ceiling, cleanProduct, isOperator }) {
     },
     async call_shops(a, req) {
       limit(req, 'call', 60);
-      if (!isOperator(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''))) throw fail('Ringing real shops needs an access key, sent as "Authorization: Bearer <key>". Searching works without one.', 401);
+      const who = caller(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+      if (!who) throw fail('Ringing real shops needs an access key, sent as "Authorization: Bearer <key>". Searching works without one.', 401);
       const h = search(a.search_id);
       const ids = [].concat(a.shop_ids || []).map(String);
       if (!phoneReady()) throw fail('Phone calls are not switched on yet on this server.', 503);
-      const calls = callShops(h, ids);
-      calls.catch(e => log('calls:', e.message));
-      await Promise.race([calls, new Promise(r => setTimeout(r, 100))]); // a refusal comes at once; the calls take minutes
+      if (a.test && !who.tester) throw fail('This key rings real shops, so it cannot make a test call.', 403);
+      await started(callShops(h, ids, who.tester));
       return summary(h);
     },
     async get_conversation(a, req) {

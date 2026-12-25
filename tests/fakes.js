@@ -124,6 +124,7 @@ export async function fakeVobiz(appPort) {
     if (/\/numbers\/%2B910000000000\/application$/.test(req.url)) return (v.app = req.method === 'DELETE' ? undefined : JSON.parse(s).application_id), json({});
     if (/\/Application\//.test(req.url)) return req.method === 'GET' ? json({ objects: v.apps }) : (v.apps.push({ app_id: 'ours', ...JSON.parse(s) }), json({ app_id: 'ours' }));
     if (req.method === 'DELETE') return v.hungUp.push(req.url.split('/').at(-2)), res.writeHead(204).end();
+    if (v.onDial(JSON.parse(s).to) === 'refuse') return res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: `cannot ring ${JSON.parse(s).to}` }));
     const b = JSON.parse(s), uuid = 'out-' + (v.dialled.length + 1);
     v.dialled.push({ ...b, path: req.url });
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ message: 'Call fired', request_uuid: uuid }));

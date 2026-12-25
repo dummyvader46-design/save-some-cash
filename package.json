@@ -8,6 +8,7 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "test": "node --test --test-reporter=dot tests/*.test.js",
+    "test-call": "node scripts/test-call.js",
     "check:secrets": "node scripts/check-secrets.js"
   },
   "engines": {

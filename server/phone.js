@@ -4,6 +4,8 @@ import crypto from 'node:crypto';
 import { config, log } from './config.js';
 import { mulawToAlaw, alawToMulaw } from './voice/audio.js';
 
+// a carrier's error can repeat the number we rang: that stays out of the log
+const noNumbers = s => String(s || '').replace(/\+?\d[\d\s-]{6,}\d/g, '(number)').slice(0, 140);
 export const goodKey = k => {
   const a = Buffer.from(String(k || '')), b = Buffer.from(config.streamKey);
   return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -22,7 +24,7 @@ async function dialVoicelink(to, callId) {
     }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.status === false) throw new Error(`the phone line refused: ${r.status} ${String(j.message || '').slice(0, 140)}`);
+  if (!r.ok || j.status === false) throw new Error(`the phone line refused: ${r.status} ${noNumbers(j.message)}`);
 }
 
 const FRAME = 160; // 20 ms
@@ -116,7 +118,7 @@ export async function vobiz(method, what, body) {
     body: body && JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(`the phone line refused: ${r.status} ${String(j?.message || j?.error || '').slice(0, 140)}`), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(`the phone line refused: ${r.status} ${noNumbers(j?.message || j?.error)}`), { status: r.status });
   return j || {};
 }
 export const vobizUrl = (what, call = '') => `https://${config.publicHost}/phone/vobiz/${what}?key=${encodeURIComponent(config.streamKey)}${call && `&call=${call}`}`;

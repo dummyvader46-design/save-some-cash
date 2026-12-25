@@ -1,48 +1,15 @@
-// The Vobiz line, both ways: we ring shops, and shops ring us back. A stand-in Vobiz; no real calls.
+// The Vobiz line, both ways: we ring shops, and shops ring us back.
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import os from 'node:os';
-import fs from 'node:fs';
-import net from 'node:net';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { WebSocket } from 'ws';
-import { fakeSarvam, fakeVobiz, until, wait } from './fakes.js';
-let S, V, base, port, dir, stop, config, n = 0;
-const HUNT = 'abcdefghijkl', IN = 'https://x.test/phone/vobiz/incoming?key=k', OVER = 'https://x.test/phone/vobiz/hangup?key=k';
-const freePort = () => new Promise(r => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
-before(async () => {
-  S = await fakeSarvam();
-  port = await freePort();
-  V = await fakeVobiz(port);
-  dir = fs.mkdtempSync(os.tmpdir() + '/ssc-');
-  fs.mkdirSync(dir + '/hunts');
-  const shop = (id, i) => ({ id, name: 'Shop ' + id, phone: '+91900000000' + i, km: 1, rating: 4.5, state: 'ready', lines: [], result: null });
-  fs.writeFileSync(`${dir}/hunts/${HUNT}.json`, JSON.stringify({ id: HUNT, product: { title: 'iPhone 16', name: 'iPhone 16', onlinePrice: 69900, source: 'Amazon' }, radiusKm: 5, lang: 'hi-IN', state: 'found', message: '', place: null, shops: ['a', 'b', 'c', 'd', 'e'].map((id, i) => shop(id, i + 1)) }));
-  Object.assign(process.env, { PORT: port, DATA_DIR: dir, SARVAM_API_KEY: 'x', TTS_PROVIDER: 'sarvam', SARVAM_HTTP: `http://127.0.0.1:${S.port}`, SARVAM_WS: `ws://127.0.0.1:${S.port}`, PHONE_LINE: 'vobiz', VOBIZ_API_URL: `http://127.0.0.1:${V.port}`, VOBIZ_AUTH_ID: 'me', VOBIZ_AUTH_TOKEN: 't', VOBIZ_NUMBER: '+910000000000', RING_MS: '1500', PUBLIC_HOST: 'x.test', STREAM_KEY: 'k', OPERATOR_CODE: 'open', TEST_PHONE: '', CALL_HOURS: '00:00-24:00', DAILY_CALL_CAP: '30' });
-  base = `http://127.0.0.1:${port}`;
-  const { server } = await import('../server/index.js');
-  ({ config } = await import('../server/config.js'));
-  stop = () => (server.closeAllConnections(), server.close());
-  await until(() => fetch(base + '/health').then(r => r.ok, () => false));
-  S.reply = () => 'ठीक है, धन्यवाद। [END]';
-  S.read = m => { const p = (m[1].content.match(/(\d\d),000/g) || []).map(x => +x.replace(',', '')); return { in_stock: 'yes', first_price: p[0] || null, final_price: p.length ? Math.min(...p) : null, gst_bill: true, warranty: true, stop_calling_words: null, note: '' }; };
-});
+import { until, wait } from './fakes.js';
+import { start, HUNT, IN, OVER } from './vobiz-line.js';
+let S, V, base, port, dir, config, post, look, call, settled, ledger, listening, ringIn, stop;
+before(async () => ({ S, V, base, port, dir, config, post, look, call, settled, ledger, listening, ringIn, stop } = await start({ a: {}, b: {}, c: {}, d: {}, e: {} })));
 beforeEach(() => (V.onDial = () => 'answer'));
-after(() => { stop(); S.close(); V.close(); setTimeout(() => process.exit(), 200).unref(); });
-
-const call = (...shopIds) => fetch(`${base}/api/hunts/${HUNT}/call`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ shopIds, code: 'open' }) });
-const look = async id => (await (await fetch(base + '/api/v1/get_conversation', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ search_id: HUNT, shop_id: id }) })).json());
-const settled = (id, status) => until(async () => { const s = await look(id); return s.status === status && s; }, 5000, `shop ${id} to be ${status}`);
-const ledger = () => JSON.parse(fs.readFileSync(dir + '/calls.json', 'utf8')).calls;
-// someone rings our number
-async function ringIn(from) {
-  const uuid = 'in-' + ++n;
-  const r = await V.tell(IN, { From: from, To: '+910000000000', CallUUID: uuid, Direction: 'inbound', Event: 'StartApp' });
-  assert.equal(r.status, 200);
-  return V.obey(uuid, r.xml);
-}
-const listening = async from => (await until(() => S.stt.length > from, 5000, 'our ears'), S.stt[from]);
+after(() => stop());
 
 test('rings a shop, talks both ways, and hangs up when done', async () => {
   const ears = S.stt.length;
