@@ -289,3 +289,19 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 .quote-tools{padding:12px;background:white;border-radius:12px;margin-bottom:12px;overflow-wrap:break-word}
 .quote-tools select{width:auto;max-width:100%;margin-right:10px}
 .quote-tools p{margin:6px 0}
+
+.market .brief{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));align-items:start}
+#discovery{display:grid;gap:16px;scroll-margin-top:16px;align-items:center}
+#discovery:has(#message.searching:not([hidden])):has(#mapbox:not([hidden])){grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+#discovery #mapbox{grid-column:1;grid-row:1;min-width:0}
+#discovery #message.searching{margin:0;min-width:0}
+#discovery:has(#mapbox:not([hidden])) #message.searching{grid-column:2;grid-row:1}
+#discovery:has(> :not([hidden])){margin-top:16px}
+@media(max-width:760px){
+  .market .brief{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .market .brief>div:first-child{grid-column:1/-1}
+  .market .brief>div:nth-child(2){grid-column:auto}
+  #discovery:has(#message.searching:not([hidden])):has(#mapbox:not([hidden])){grid-template-columns:1fr}
+  #discovery:has(#mapbox:not([hidden])) #message.searching,#discovery #mapbox{grid-column:1;grid-row:auto}
+}
+@media(max-width:480px){.market .brief{grid-template-columns:1fr}}

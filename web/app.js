@@ -293,8 +293,7 @@ $('form').onsubmit = e => {
     await readProduct();
     await startCurrent('/api/hunts', { preferences: purchase(), product, area: $('area').value, at: spot, radiusKm: $('radius').value, lang: $('lang').value });
     await openMap().catch(() => {}); // the list works without it
-    if (hunt?.state === 'searching') $('message').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    else $('mapbox').scrollIntoView({ behavior: 'smooth' });
+    $('discovery').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 };
 $('practice').onclick = () => busy($('practice'), 'getting ready…', async () => {
@@ -455,7 +454,7 @@ function show(h) {
   drawShops(h);
   drawLines();
   if (found && list.some(mapped) && !map) openMap().catch(() => fail(new Error('Map unavailable. You can still use the shop list.')));
-  if (found && h.shops.length) $('callbar').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (found) map?.invalidateSize();
 }
 function quoteTools(shop) {
   const panel = el('div', 'quote-tools');
