@@ -305,3 +305,6 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
   #discovery:has(#mapbox:not([hidden])) #message.searching,#discovery #mapbox{grid-column:1;grid-row:auto}
 }
 @media(max-width:480px){.market .brief{grid-template-columns:1fr}}
+
+.photo-input{grid-column:1/-1;min-width:0}
+.photo-input input,#billfile{max-width:100%;display:block;margin:8px 0}

@@ -192,6 +192,32 @@ $('onmap').onclick = () => {
 $('radius').onchange = () => map && spot && drawSpot(true);
 
 let loadedInput = '', revision = 0, purchaseFor = '';
+$('photoInput').hidden = !window.FileReader;
+$('productFile').onchange = async () => {
+  const file = $('productFile').files[0];
+  const target = $('photoStatus');
+  const version = revision;
+  if (!file || file.size > 900000) return target.textContent = 'Choose a JPEG or PNG up to 900 KB.';
+  target.textContent = 'Identifying product…';
+  try {
+    const photo = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const response = await fetch('/api/identify', {method:'POST', body:photo});
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (file !== $('productFile').files[0] || version !== revision) return;
+    $('input').value = data.name;
+    $('input').dispatchEvent(new Event('input', { bubbles: true }));
+    target.textContent = 'Token Factory · Qwen · ' + data.ms + ' ms · Check the product and size before searching.';
+  } catch {
+    if (version === revision && file === $('productFile').files[0]) target.textContent = 'Photo unavailable. Type the product name.';
+  }
+};
+
 let documentVersion = 0;
 function clearBill() {
   documentVersion++;

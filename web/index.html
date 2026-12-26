@@ -49,6 +49,12 @@
       <label>Call language
         <span class="control"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h12M9 2v3M5 8q3 7 8 8M13 5Q11 13 3 17M13 22l4-11 5 11M15 18h5"/></svg><select id="lang"><option value="">Local language</option></select></span>
       </label>
+    <div class="photo-input" hidden id="photoInput">
+      <label>Identify a product photo or screenshot with Sarvam Token Factory
+        <input type="file" accept="image/png,image/jpeg" id="productFile">
+      </label>
+      <small role="status" id="photoStatus">JPG or PNG up to 900 KB. Select a photo to send it to Sarvam.</small>
+    </div>
     <p class="where"><button class="link" id="here" type="button">Use my location</button> <button class="link" id="onmap" type="button" aria-expanded="false" aria-controls="mapbox">Pick on the map</button></p>
       <div class="brief">
         <div>

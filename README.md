@@ -49,6 +49,7 @@ The call menu supports 10 languages: Bengali, English, Gujarati, Hindi, Kannada,
 
 | Product | Use | Code |
 | --- | --- | --- |
+| Token Factory · Qwen 3.8 27B | Suggests an editable product name from a photo or screenshot. | [Product photo route](server/index.js) |
 | Document AI | Reads product, price, GST and warranty from a buyer-selected PDF or image for manual comparison. | [Document extraction](server/document.js) |
 | Mayura | Translates each shop’s English quote and conversation summary on request. | [Translation route](server/index.js) |
 | Sarvam Dictate | Turns a microphone clip into editable purchase requirements. | [Dictate route](server/index.js) |
