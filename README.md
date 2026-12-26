@@ -18,6 +18,9 @@ Choose **Review call evidence** in a shop result to see measured speech response
 
 ## How it works
 
+When relevant, the caller can ask about installation charges, optional accessories, pickup discounts and the requested quantity. It does not assume extra charges.
+
+
 For a first quote at least 95% of the fetched listing price, the Hindi caller can mention the listing and ask for a better price. Open a completed shop to review the discussion summary and transcript. A confirmed matching quote at or below your target ends the comparison before the next shop. You decide whether to buy.
 
 When a shop lowers its quote for one item, the next shop can hear that revised price. A size question from the buyer alone does not create separate offers.
