@@ -19,7 +19,7 @@ When a shop lowers its quote for one item, the next shop can hear that revised p
 3. Type or **Dictate** what matters. You have 600 characters. For example, “Any UK size from 8 to 12 works” or “Ask about both automatic and semi-automatic machines.” Stop dictation and edit the text before searching. Sarvam Dictate sends up to 25 seconds of audio to Sarvam. Choose the call language first. The default for dictation is Hindi. Type if voice input fails.
 4. An Amazon link with an affiliate tag and a fetched price defaults to **Use Amazon price**. Choose **Custom** to enter your own maximum. Other products offer only **Custom**. Set **Buy when offered below** lower than the maximum if you enter both. Once a matching quote is strictly below that price and within budget, the caller confirms it and stops negotiating. You decide whether to buy.
 5. Choose **Find shops**. Search progress appears alongside the map on wide screens and above it on phones. The list and map show only shops with phone numbers. Select a numbered pin to see the shop name and distance when available. For slippers and flip-flops, footwear sellers appear first by distance. In browser practice, use **Call** for one shop or tick any number of listed shops in the order you want and choose **Call selected**. Choose **Test as shopkeeper** once. Each conversation starts after the previous one finishes. Use **Hang up** to advance or **Stop all** to cancel. No shop receives a phone call in this mode.
-6. Expand a completed shop and choose **Translate quote & summary** to read the offer in your chosen Indian language. Review the transcript, final price, bill and warranty details. Quotes outside the limits or with unconfirmed specifications stay out of the best-price comparison. The buyer decides whether to order. The app does not pay or book purchases.
+6. Choose **Share on WhatsApp** for a matching quote. Review the comparison, translate it or create a voiceover. WhatsApp opens with the text for you to review. Expand a completed shop and choose **Translate quote & summary** to read the offer in your chosen Indian language. Review the transcript, final price, bill and warranty details. Quotes outside the limits or with unconfirmed specifications stay out of the best-price comparison. The buyer decides whether to order. The app does not pay or book purchases.
 
 A shop returning a recent call can continue the conversation. Other incoming callers hear a short message.
 
@@ -51,6 +51,7 @@ The call menu supports 10 languages: Bengali, English, Gujarati, Hindi, Kannada,
 | --- | --- | --- |
 | Token Factory · Qwen 3.8 27B | Suggests an editable product name from a photo or screenshot. | [Product photo route](server/index.js) |
 | Document AI | Reads product, price, GST and warranty from a buyer-selected PDF or image for manual comparison. | [Document extraction](server/document.js) |
+| Bulbul v3 | Creates a requested quote voiceover through the text-to-speech API. | [Narration route](server/index.js) |
 | Mayura | Translates each shop’s English quote and conversation summary on request. | [Translation route](server/index.js) |
 | Sarvam Dictate | Turns a microphone clip into editable purchase requirements. | [Dictate route](server/index.js) |
 | Saaras v4 | Transcribes the shopkeeper's speech in real time using Roman letters. | [Speech recognition](server/voice/stt.js) |

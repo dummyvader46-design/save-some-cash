@@ -474,6 +474,14 @@ function show(h) {
     $('message').textContent = h.message;
   }
   const b = h.best;
+  const offers = h.shops.filter(s => !s.practice && s.result?.in_stock === 'yes' && s.result.final_price > 0 &&
+    (!h.preferences?.notes || s.result.matches === true)).map(s => ({...s, price:s.result.final_price}));
+  const shareKey = JSON.stringify([h.id, b, offers.map(o => [o.id, o.price, o.result.note])]);
+  if ($('shareOffer').dataset.key !== shareKey) {
+    $('shareOffer').dataset.key = shareKey;
+    $('shareOffer').replaceChildren();
+    if (b && offers.some(o => o.id === b.shopId)) $('shareOffer').append(offerCard(h.product, offers, b, false));
+  }
   $('priority').hidden = !b?.priority;
   $('priority').textContent = b?.priority ? 'Below your deal price · ' + b.name + ' has it for ' + inr(b.price) + '. Review the quote now.' : '';
   $('best').hidden = !b;
@@ -513,6 +521,62 @@ function show(h) {
   if (found && list.some(mapped) && !map) openMap().catch(() => fail(new Error('Map unavailable. You can still use the shop list.')));
   if (found) map?.invalidateSize();
 }
+function offerCard(item, offers, best, practice) {
+  const card = el('details', 'quote-tools');
+  card.append(el('summary', '', 'Share on WhatsApp'));
+  const verified = offers.filter(o => o.price > 0);
+  const rows = [practice ? 'Practice quote · Save Some Cash' : 'Save Some Cash', item.name];
+  for (const o of verified) {
+    rows.push(o.name + ' · ' + inr(o.price) + ' · ' + detail(o));
+  }
+  rows.push('Best matching offer · ' + best.name + ' · ' + inr(best.price));
+  if (item.onlinePrice && item.link && item.onlinePrice > best.price) {
+    rows.push('Listed online at ' + inr(item.onlinePrice) + ' · Difference ' + inr(item.onlinePrice - best.price));
+  }
+  const copy = el('p', '', rows.join('\n'));
+  copy.style.whiteSpace = 'pre-line';
+  const speak = el('button', 'try', 'Create voiceover');
+  speak.type = 'button';
+  const audio = el('div');
+  const share = el('a', 'link', 'Share on WhatsApp');
+  share.href = 'https://wa.me/?text=' + encodeURIComponent(copy.textContent);
+  share.target = '_blank';
+  share.rel = 'noopener noreferrer';
+  const language = el('select');
+  language.setAttribute('aria-label', 'Catalogue language');
+  for (const lang of status.languages || []) language.add(new Option(lang.name, lang.code));
+  language.value = $('lang').value || 'hi-IN';
+  const localise = el('button', 'try', 'Translate catalogue');
+  localise.type = 'button';
+  localise.onclick = () => busy(localise, 'Translating…', async () => {
+    const lang = language.value;
+    const script = lang === 'en-IN' ? rows.join('\n') : (await api('/api/translate', {summary:rows.join('\n'), lang})).text;
+    if (lang !== language.value) return;
+    copy.textContent = script;
+    share.href = 'https://wa.me/?text=' + encodeURIComponent(script);
+    audio.replaceChildren();
+    speak.disabled = false;
+  });
+  language.onchange = () => {
+    speak.disabled = language.value !== 'en-IN';
+    copy.textContent = rows.join('\n');
+    share.href = 'https://wa.me/?text=' + encodeURIComponent(copy.textContent);
+    audio.replaceChildren();
+  };
+  language.onchange();
+  speak.onclick = () => busy(speak, 'Creating audio…', async () => {
+    const lang = language.value, script = copy.textContent;
+    const result = await api('/api/narrate', {lang, script});
+    if (language.value !== lang || copy.textContent !== script) return;
+    const player = el('audio');
+    player.controls = true;
+    player.src = 'data:audio/wav;base64,' + result.audio;
+    audio.replaceChildren(el('p', '', 'Bulbul · ' + lang + ' · ' + result.ms + ' ms'), player);
+  });
+  card.append(copy, language, localise, speak, audio, share);
+  return card;
+}
+
 function quoteTools(shop) {
   const panel = el('div', 'quote-tools');
   const language = el('select');
@@ -704,6 +768,7 @@ function phase(label) {
 
 function renderPractice() {
   const r = session, shop = r.shops[r.index];
+  if (r.active) $('practiceCard')?.remove();
   $('sequence').textContent = r.active ? 'Shop ' + (r.index + 1) + ' of ' + r.shops.length : 'Practice results';
   $('who').textContent = r.active ? shop.name : 'Price comparison';
   $('progressShops').replaceChildren(...r.shops.map((s, i) => {
@@ -717,6 +782,12 @@ function renderPractice() {
   box.replaceChildren(...lines.map(l => el('div', 'l ' + l.who, l.text)));
   if (r.active && !lines.length) box.append(el('p', 'empty', 'Waiting for the shopkeeper…'));
   box.scrollTop = box.scrollHeight;
+  if (!r.active && r.best && $('dealbest').dataset.round !== r.key) {
+    $('dealbest').dataset.round = r.key;
+    const card = offerCard(r.item, r.history, r.best, true);
+    card.id = 'practiceCard';
+    $('review').before(card);
+  }
   if ($('review').childElementCount === r.history.length && $('review').dataset.round === r.key) return;
   $('review').dataset.round = r.key;
   $('review').replaceChildren(...r.history.map(entry => {

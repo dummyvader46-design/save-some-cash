@@ -98,6 +98,22 @@ const routes = {
     ceiling(req, 'search', config.dailySearches);
     return mark(req, await createHunt({ preferences: preferences(b.preferences), product, area, at, radiusKm: b.radiusKm, lang: b.lang }));
   },
+  'POST /api/narrate': async req => {
+    limit(req, 'narrate', 8);
+    const { lang, script } = await body(req);
+    if (!Object.hasOwn(LANGS, lang) || typeof script !== 'string' || !script.trim() || script.length > 1500) throw new Error('Choose a shorter quote to read aloud.');
+    ceiling(req, 'narrate', 80);
+    const start = Date.now();
+    const response = await fetch(config.sarvamHttp + '/text-to-speech', {
+      method: 'POST', signal: AbortSignal.timeout(25000),
+      headers: { 'api-subscription-key': config.sarvamKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'bulbul:v3', speaker: 'shubh', target_language_code: lang, text: script })
+    });
+    if (!response.ok) throw new Error('Voiceover unavailable. You can share the written quote.');
+    const data = await response.json();
+    if (!data.audios?.[0]) throw new Error('No audio returned.');
+    return { audio: data.audios[0], ms: Date.now() - start };
+  },
   'POST /api/identify': async req => {
     limit(req, 'identify', 5);
     const image = await text(req, 1300000);
