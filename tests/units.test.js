@@ -173,3 +173,15 @@ test('flip-flops use nearby footwear shops even without a classifier', async () 
   const stores = ['LG Best Shop','RV Electronics','City Shoes','Park Footwear'].map((name,i)=>({name,km:5-i}));
   assert.deepEqual((await rankByFit(stores, title)).map(s=>s.name), ['Park Footwear','City Shoes']);
 });
+test('installation comes up only for things a shop fits', async () => {
+  const { needsFitting, offTopic, systemPrompt } = await import('../server/bargain.js');
+  for (const product of ['Voltas 1.5 ton split AC', 'LG 7 kg washing machine', 'Samsung 43 inch TV', 'Kent RO water purifier']) assert.ok(needsFitting({ product }), product);
+  for (const product of ['SPARX Men SFG-14 Flip Flops', 'iPhone 16', 'Philips air fryer 4 litre', 'Nike running shoes']) assert.ok(!needsFitting({ product }), product);
+  const slippers = { product: 'Flip flops' }, asks = 'installation charge अलग से लगेगा क्या?';
+  assert.ok(needsFitting({ ...slippers, preferences: { notes: 'fitting included' } }));
+  assert.ok(offTopic(asks, slippers, []));
+  assert.ok(!offTopic(asks, slippers, [{ who: 'shop', text: 'Installation ka alag lagega.' }])); // the shop raised it
+  assert.ok(!offTopic(asks, { product: 'Voltas split AC' }, []));
+  assert.match(systemPrompt(slippers, 'hi-IN'), /Never ask about installation/);
+  assert.match(systemPrompt({ product: 'Voltas split AC' }, 'hi-IN'), /installation charges separately/);
+});

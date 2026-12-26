@@ -8,7 +8,7 @@ import { LANGS, line, handover } from '../languages.js';
 import { reply, decide } from '../sarvam.js';
 import { denied, quoteContext } from '../quotes.js';
 import { prices, unclearPrice } from '../money.js';
-import { systemPrompt, turnNote, honest } from '../bargain.js';
+import { systemPrompt, turnNote, honest, offTopic } from '../bargain.js';
 import { Ears } from './stt.js';
 import { Voice, keep } from './tts.js';
 import { toPcm, msOf, keyTone } from './audio.js';
@@ -335,6 +335,7 @@ export class Call extends EventEmitter {
       if (!t) return;
       if (noPrice && prices(t).length) return;
       if (!honest(t, this.facts, this.quotes)) return log('not spoken, price is not real:', t);
+      if (offTopic(t, this.facts, this.lines)) return log('not spoken, off topic:', t);
       const s = { text: t, parts: [], done: false };
       d.sentences.push(s);
       const voiceStart = Date.now();

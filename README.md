@@ -1,6 +1,6 @@
 # Save Some Cash
 
-Save Some Cash helps shoppers in India compare online prices with quotes from nearby shops by calling about stock, specifications and discounts.
+Give it a product and your area. Save Some Cash finds nearby shops, talks to them in their own language, bargains, and shows you the best price beside the online one. **Sarvam hears, thinks and speaks at every step.**
 
 [Open Save Some Cash](https://save-some-cash.13-207-128-220.sslip.io/). Enter a product name or an Amazon or Flipkart link. Choose **Test as shopkeeper**. Allow microphone access and say hello for voice practice, or type a price when voice is offline. You can answer as Sharma Stores without ringing a shop. Try quoting a price, refusing a discount and offering a different size.
 
@@ -16,14 +16,58 @@ Open the homepage with `#sparx` at the end of the address to load the SPARX flip
 
 Choose **Review call evidence** in a shop result to see measured speech response times and service events when available. An earlier quote is labelled when it wins over a later price. Typed practice identifies the entered quote. Expand **Activity** to see events received in this tab. Timings are measured at the service request or first response. Completed quotes show the extraction model when available. The transcript lets you check the terms.
 
+## Sarvam is the whole call
+
+A bargaining call is hard for a machine. The shopkeeper mixes Hindi and English, pauses mid-sentence, talks over you and says a price once. Sarvam does every AI step here: hearing, judging, replying, speaking and reading the result. Without a Sarvam key there is no voice call at all, only a typed, rule-based practice.
+
+```mermaid
+flowchart LR
+  A[Shopkeeper speaks] --> B[Saaras v4<br/>words as they are said]
+  B --> C[Sarvam Prism<br/>finished? on hold? a person?]
+  B --> D[Sarvam 105B Conversations<br/>drafts the reply]
+  C -->|go| E
+  D --> E[Bulbul<br/>speaks the reply]
+  E --> A
+  B --> F[Sarvam 105B<br/>reads the finished call]
+  F --> G[Price, stock, bill, warranty]
+```
+
+### One reply, step by step
+
+1. **Saaras v4 listens** over a realtime socket, 100 ms of sound at a time. It writes every language in Roman letters, so a short "haan" never turns up in a random script. It is given the product name to listen for, and the language it detects lets the caller switch when the shopkeeper does. ([stt.js](server/voice/stt.js))
+2. **Prism and 105B Conversations start together.** The reply is drafted while Prism is still deciding whether the shopkeeper has finished, so no time is lost waiting. ([call.js](server/voice/call.js))
+3. **Prism answers several questions in one request:** have they finished, did they ask us to hold and, early in the call, is this a person, a recording or another AI? It gets 350 ms. A confident "finished" means a 150 ms pause before replying, and an unsure one means up to 1.3 seconds. ([turns.js](server/voice/turns.js), [who.js](server/voice/who.js))
+4. **Bulbul speaks sentence by sentence,** as phone-quality sound, while the rest of the reply is still being written. If the shopkeeper cuts in, it stops, and anything unsaid is thrown away. ([tts.js](server/voice/tts.js))
+5. **Sarvam 105B reads the finished call** into fixed fields: stock, first price, final price, bill and warranty. A price counts only if the shop's own words carry it. ([hunt.js](server/hunt.js), [bargain.js](server/bargain.js))
+
+**How fast:** in our 23 browser practice calls on 26 December, half of the 175 replies started within 0.4 seconds, and 75% within 0.55 seconds. That is from the moment speech recognition marks the end of speech to the first sound we send, so your own connection adds to it.
+
+**What the models don't decide:** code picks each offer, and a sentence that quotes a rival price nobody gave is dropped before it reaches the voice.
+
+### Every Sarvam product we use
+
+| Product | What it does here | Code |
+| --- | --- | --- |
+| Saaras v4 | Hears the shopkeeper in real time and detects the language. | [Speech recognition](server/voice/stt.js) |
+| Sarvam 105B Conversations | Writes each reply during the call, streamed word by word. | [Conversation requests](server/sarvam.js) |
+| Sarvam Prism | Judges pauses, holds, recordings and bots during a call. Before it, picks the right kind of shop and ranks shops by how likely they are to sell the product. | [Turns](server/voice/turns.js), [who is speaking](server/voice/who.js), [shop search](server/hunt.js) |
+| Bulbul v4 Flash and v3 | Speaks in all 11 languages: v4 Flash where it has a conversational voice for that language, v3 for the rest. | [Voice](server/voice/tts.js) |
+| Sarvam 105B | Turns the finished conversation into prices, stock, bill and warranty. | [Result extraction](server/hunt.js) |
+| Sarvam Dictate | Lets the buyer say what they need instead of typing it. | [Dictate route](server/index.js) |
+| Token Factory (Qwen 3.8 27B) | Names a product from a photo or screenshot. | [Product photo route](server/index.js) |
+| Document AI | Reads product, price, GST and warranty from a bill, warranty card or quote. | [Document extraction](server/document.js) |
+| Mayura | Translates a shop's quote and summary into the buyer's language. | [Translation route](server/index.js) |
+| Bulbul v3 voiceover | Reads a quote aloud, to share on WhatsApp. | [Narration route](server/index.js) |
+
+A buyer can speak a request (Dictate), snap a product (Token Factory), have shops bargained with in their own language (Saaras, Prism, 105B, Bulbul), check the bill (Document AI) and read or hear the answer in any of 10 Indian languages (Mayura, Bulbul).
+
 ## Problem
 
 Comparing a listing with nearby shop prices takes time. The assistant asks shops about availability and price so buyers can compare their options.
 
 ## How it works
 
-When relevant, the caller can ask about installation charges, optional accessories, pickup discounts and the requested quantity. It does not assume extra charges.
-
+The caller can ask about optional accessories, pickup discounts and the requested quantity when relevant, and about installation only for things a shop fits, such as an AC or a washing machine. It does not assume extra charges.
 
 For a first quote at least 95% of the fetched listing price, the Hindi caller can mention the listing and ask for a better price. Open a completed shop to review the discussion summary and transcript. A confirmed matching quote at or below your target ends the comparison before the next shop. You decide whether to buy.
 
@@ -38,7 +82,6 @@ When a shop lowers its quote for one item, the next shop can hear that revised p
 
 A shop returning a recent call can continue the conversation. Other incoming callers hear a short message.
 
-
 When a shop quotes several variants together, the caller pauses bidding to keep each price with the right item. A disputed amount is excluded from the result unless the shop confirms it again. Check the transcript for the alternatives.
 
 ### Practise comparing offers
@@ -51,32 +94,15 @@ For example, with no tighter limit, if one seller quotes ₹294 and the next ask
 
 The caller uses short, varied acknowledgements only when relevant and asks whether delivery is available before asking its charge. The caller asks for a clear quote before bidding. It keeps sizes separate, respects a fixed price and uses an earlier matching offer only once. For background, see [Harvard’s advice on reciprocal concessions](https://www.pon.harvard.edu/daily/four-strategies-for-making-concessions/), the [Stanford CraigslistBargain example](https://github.com/stanfordnlp/cocoa/blob/master/craigslistbargain/README.md) and [the paper on separating strategy from dialogue](https://aclanthology.org/D18-1256/).
 
-
 When a store or category link has no identifiable item, type the product name or paste a direct product page. Changing the product clears the previous shop list, item notes and price limits. The practice dialog shows the new name before the microphone starts.
 
 ### Languages
 
 The call menu supports 11 languages: Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu. Calls can use the local language, Hindi, English and a language selected by the buyer. The caller can switch within the available set. Dictation uses the chosen language or the browser language when Local language is selected.
 
-## Sarvam products
-
-| Product | Use | Code |
-| --- | --- | --- |
-| Token Factory · Qwen 3.8 27B | Suggests an editable product name from a photo or screenshot. | [Product photo route](server/index.js) |
-| Document AI | Reads product, price, GST and warranty from a buyer-selected PDF or image for manual comparison. | [Document extraction](server/document.js) |
-| Content Studio voiceover · Bulbul v3 | Converts a quote script to speech through Sarvam text-to-speech. Chosen for a downloadable local-language audio summary. | [Narration route](server/index.js) |
-| Mayura | Translates each shop’s English quote and conversation summary on request. | [Translation route](server/index.js) |
-| Sarvam Dictate | Turns a microphone clip into editable purchase requirements. | [Dictate route](server/index.js) |
-| Bulbul v3 in Odia | Speaks Odia replies in browser voice practice. | [Voice output](server/voice/tts.js) |
-| Saaras v4 | Transcribes the shopkeeper's speech in real time using Roman letters. | [Speech recognition](server/voice/stt.js) |
-| Sarvam 105B Conversations | Generates replies during the call. | [Conversation requests](server/sarvam.js) |
-| Sarvam 105B | Extracts prices, stock, specification matches, bill and warranty details from the transcript. | [Result extraction](server/hunt.js), [API client](server/sarvam.js) |
-| Sarvam Prism | Classifies shops, checks pauses and detects automated phone systems. | [Shop search](server/hunt.js), [turns](server/voice/turns.js), [call screening](server/voice/who.js), [API client](server/sarvam.js) |
-| Bulbul v4 Flash and v3 | Streams speech using the default voice configuration. | [Speech synthesis](server/voice/tts.js) |
-
 ## Architecture
 
-The browser submits a search to the Node server. The server looks up shops and uses Sarvam for speech and conversation. It stores the transcript and extracted quote for review. The server keeps API keys in its environment.
+The browser submits a search to the Node server. The server looks up shops and holds each conversation through Sarvam, as shown [above](#sarvam-is-the-whole-call). It stores the transcript and extracted quote for review. The server keeps API keys in its environment.
 
 ## Run locally
 

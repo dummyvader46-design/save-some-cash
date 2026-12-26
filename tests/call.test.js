@@ -211,3 +211,15 @@ test('brand pronunciation is a word in generated Hindi and English audio', async
     assert.match(S.spoken.at(-1), /Sparks/);
   } finally { voice.close(); }
 });
+test('never asks about installing slippers', async () => {
+  S.reply = () => 'एक मिनट, price पक्का हो जाए। और कोई installation या extra charge नहीं लगेगा?'; // what it really said, three times
+  const c = await start({ product: 'SPARX Men SFG-14 Flip Flops', title: 'SPARX Men SFG-14 Flip Flops', onlinePrice: 339 });
+  await c.say('हेलो');
+  await until(() => c.us().length === 1);
+  await quiet(c);
+  await c.say('ठीक है, ले जाइए।');
+  await until(() => c.us().length === 2);
+  await quiet(c);
+  assert.equal(c.us()[1].text, 'एक मिनट, price पक्का हो जाए।');
+  c.call.end('test');
+});
