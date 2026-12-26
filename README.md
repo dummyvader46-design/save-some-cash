@@ -12,6 +12,8 @@ Open the homepage with `#sparx` at the end of the address to load the SPARX flip
 
 ## How it works
 
+When a shop lowers its quote for one item, the next shop can hear that revised price. A size question from the buyer alone does not create separate offers.
+
 1. Paste a listing or type a product. Check the name and online price if available.
 2. Enter an area or pincode, use your location or pick a spot on the map. Choose 2, 5 or 10 km and a call language. Browser practice only needs a product.
 3. Type or **Dictate** what matters. You have 600 characters. For example, “Any UK size from 8 to 12 works” or “Ask about both automatic and semi-automatic machines.” Stop dictation and edit the text before searching. Dictation uses browser speech recognition where available. The browser may send audio to its speech service.

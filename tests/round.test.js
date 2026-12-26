@@ -71,3 +71,10 @@ test('pickup settles the delivery question and a deal below the target stops bid
   assert.match(z.closeHindi,/दोस्त/);
   assert.doesNotMatch(z.closeHindi,/WhatsApp|लोकेशन/);
 });
+
+test('a buyer size question does not split a single negotiated offer into variants', () => {
+  const lines = [buyer('UK size 8 से 12 तक चलेगा।'), shop('UK das number hai.'),
+    shop('Ek jodi ke teen sau rupaye lagenge.'), buyer('279 में कर देंगे क्या?'),
+    shop('Accha, do sau pachasi mein de doonga.')];
+  assert.equal(checkResult({}, lines).final_price, 285);
+});

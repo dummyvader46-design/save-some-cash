@@ -137,7 +137,7 @@ export function checkResult(r, lines) {
   const out = { ...rest, do_not_call, first_price: ok(r.first_price), final_price: ok(r.final_price) };
   if (/^(null|undefined|none)$/i.test(String(out.note).trim())) out.note = '';
   // An unrelated size cannot inherit the opening price when extraction is uncertain.
-  const variants = lines.some(l => l.who === 'shop' && prices(l.text).length > 1) || (said.length > 1 && lines.some(l => /size|variant|model|साइज|साइज़|मॉडल/i.test(l.text)));
+  const variants = lines.some(l => l.who === 'shop' && prices(l.text).length > 1) || (said.length > 1 && lines.some(l => l.who === 'shop' && /size|variant|model|साइज|साइज़|मॉडल/i.test(l.text)));
   if (!variants && !out.final_price) {
     const verified = firmQuote(lines);
     out.first_price ??= verified?.first || null;
