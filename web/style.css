@@ -362,3 +362,11 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 }
 .market #sample:hover{background:#ffe49a;text-decoration:none;transform:translateY(-1px)}
 .market #sample:focus-visible{outline:3px solid #0b6b3a;outline-offset:3px}
+
+/* A compact introduction to the two steps above the search form. */
+.journey{display:flex;align-items:center;justify-content:flex-end;gap:clamp(16px,2.5vw,40px);margin:0 0 24px;padding:19px 24px;border:1px solid #dce6da;border-radius:18px;background:#f2f6ef;color:#123e30}
+.journey-intro{margin-right:auto;min-width:180px}.journey-intro span{display:block;color:#0a684a;font-size:10px;font-weight:800;letter-spacing:.17em;margin-bottom:5px}.journey-intro strong{font-family:Georgia,serif;font-size:17px;line-height:1.2}
+.journey-step{display:flex;align-items:center;gap:12px}.journey-number{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:50%;background:#0a6045;color:#fff;font-size:11px;font-weight:800}.journey-step strong,.journey-step small{display:block}.journey-step strong{font-size:14px}.journey-step small{margin-top:3px;color:#596e62;font-size:12px}.journey-arrow{color:#d39623;font-size:24px;animation:journey-move 2s ease-in-out infinite}@keyframes journey-move{50%{transform:translateX(6px)}}
+.market:has(#result:not([hidden])) .journey{display:none}
+@media(max-width:700px){.journey{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;padding:16px}.journey-intro{grid-column:1/-1}.journey-step{align-items:flex-start}.journey-number{width:28px;height:28px}.journey-step small{line-height:1.35}}
+@media(prefers-reduced-motion:reduce){.journey-arrow{animation:none}}
