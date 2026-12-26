@@ -296,13 +296,19 @@ function resetMaximum() {
   $('budget-max').value = '';
 }
 function applyMaximum() {
-  const useListing = $('budget-mode').value === 'amazon';
+  const useListing = $('budget-mode').value === 'listing';
   $('budget-max').hidden = useListing;
-  $('budget-max').value = useListing ? String(product.affiliatePrice) : '';
+  $('budget-max').value = useListing ? String(product.onlinePrice) : '';
 }
 $('budget-mode').onchange = applyMaximum;
-$('input').addEventListener('change', () => {
-  if (/^https?:.*[?&]tag=/i.test($('input').value.trim())) readProduct().catch(() => {});
+let productLookup;
+$('input').addEventListener('input', () => {
+  clearTimeout(productLookup);
+  try {
+    const url = new URL($('input').value.trim());
+    if (!/(^|\.)(amazon\.in|amazon\.com|flipkart\.com)$/.test(url.hostname)) return;
+    productLookup = setTimeout(() => readProduct().catch(() => {}), 700);
+  } catch {}
 });
 
 async function readProduct() {
@@ -322,13 +328,13 @@ async function readProduct() {
   if (stamp !== revision || $('input').value.trim() !== v) throw new Error('Product changed. Please try again with the current item.');
   purchaseFor = loadedInput = v;
   product = item;
-  if (!item.affiliatePrice && $('budget-mode').value === 'amazon') resetMaximum();
-  if (item.affiliatePrice) {
-    const useDefault = $('budget-mode').value === 'amazon' || (!$('budget-max').value && $('budget-mode').options.length === 1);
+  if (!item.onlinePrice && $('budget-mode').value === 'listing') resetMaximum();
+  if (item.onlinePrice && ['Amazon', 'Flipkart'].includes(item.source)) {
+    const useDefault = $('budget-mode').value === 'listing' || (!$('budget-max').value && $('budget-mode').options.length === 1);
     const mode = $('budget-mode');
-    mode.replaceChildren(new Option('Use Amazon price · ' + inr(item.affiliatePrice), 'amazon'), new Option('Custom', 'custom'));
+    mode.replaceChildren(new Option('Same as ' + item.source + ' · ' + inr(item.onlinePrice), 'listing'), new Option('Custom', 'custom'));
     if (useDefault) {
-      mode.value = 'amazon';
+      mode.value = 'listing';
       applyMaximum();
     }
   }
