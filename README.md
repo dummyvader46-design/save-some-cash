@@ -6,7 +6,7 @@ Save Some Cash helps shoppers in India compare online prices with quotes from ne
 
 ### Try it in 60 seconds
 
-On the homepage choose **Select a product** and **Try with demo data**. Review the SPARX example, then choose **Find my shop**. To read a document instead, choose **Upload a bill, warranty card or shop quote**. Select shops, choose **Call selected** in browser practice and press **Test as shopkeeper**. Say hello, then give a price. Hang up to move on. Expand a completed conversation to translate the summary. No operator code is needed.
+On the homepage choose **Select a product** and **Try now with demo data**. Review the SPARX example, then choose **Find my shop**. To read a document instead, choose **Upload a bill, warranty card or shop quote**. Select shops, choose **Call selected** in browser practice and press **Test as shopkeeper**. Say hello, then give a price. Hang up to move on. Expand a completed conversation to translate the summary. No operator code is needed.
 
 ![Save Some Cash search form with product, location, purchase details and price limits](docs/dashboard.png)
 

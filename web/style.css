@@ -344,3 +344,21 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 .quote-tools textarea{display:block;width:100%;min-height:72px;margin:8px 0;padding:10px;border:1px solid #b9c6ba;border-radius:10px;font:inherit;resize:vertical}
 .quote-tools audio{display:block;max-width:100%;margin:8px 0}
 .quote-tools audio~a,.quote-tools audio~button{margin-right:12px}
+
+.market #sample{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:46px;
+  padding:10px 18px;
+  border:2px solid #e7aa31;
+  border-radius:12px;
+  background:#fff0bd;
+  color:#123e30;
+  font-size:15px;
+  font-weight:800;
+  box-shadow:0 3px 0 #e6c577;
+  transition:background .15s,transform .15s;
+}
+.market #sample:hover{background:#ffe49a;text-decoration:none;transform:translateY(-1px)}
+.market #sample:focus-visible{outline:3px solid #0b6b3a;outline-offset:3px}
