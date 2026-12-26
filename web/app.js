@@ -635,6 +635,21 @@ function quoteTools(shop) {
   return panel;
 }
 
+function discussion(shop) {
+  const block = el('div', 'quote-tools');
+  block.append(el('strong', '', 'Discussion summary'), el('p', '', detail(shop) || 'No confirmed terms yet.'));
+  if (shop.result?.final_price) block.append(el('p', '', 'Quoted price · ' + inr(shop.result.final_price)));
+  if (shop.result?.matches === false) block.append(el('p', '', 'Does not meet your requirements.'));
+  if (shop.result?.in_stock === 'unknown') block.append(el('p', '', 'Availability unconfirmed.'));
+  const replies = shop.lines.filter(l => l.who === 'shop' && !l.aside);
+  const reopening = replies.find(l => /khulegi|खुलेगी|khulega|खुलेगा|reopen|open again/i.test(l.text));
+  if (reopening) block.append(el('p', '', 'Reopening · ' + reopening.text));
+  const delivery = replies.findLast(l => /delivery|डिलीवरी|भेज|bhej|pickup/i.test(l.text));
+  if (delivery) block.append(el('p', '', 'Delivery or pickup · ' + delivery.text));
+  block.append(el('strong', '', 'Transcript'));
+  return block;
+}
+
 function drawLines() {
   if (session?.active || (session && !open)) return renderPractice();
   const s = hunt.shops.find(x => x.id === open);
@@ -643,7 +658,7 @@ function drawLines() {
   const stuck = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   if (!s?.lines.length) return box.replaceChildren(el('p', 'empty', s ? 'Nothing said yet.' : 'Every call shows up here, word by word, as it happens.'));
   box.replaceChildren(...s.lines.map(l => el('div', `l ${l.who}`, l.text)));
-  if (s.result) box.prepend(quoteTools(s));
+  if (s.result) box.prepend(quoteTools(s), discussion(s));
   if (stuck) box.scrollTop = box.scrollHeight;
 }
 async function ringShops(shopIds) {
@@ -826,6 +841,7 @@ function renderPractice() {
     d.ontoggle = () => { entry.expanded = d.open; };
     d.append(el('summary', '', entry.name + ' · ' + (entry.price ? inr(entry.price) : 'No confirmed quote')));
     d.append(quoteTools(entry));
+    d.append(discussion(entry));
     for (const l of entry.lines) d.append(el('p', '', (l.who === 'shop' ? 'Shop: ' : 'Buyer: ') + l.text));
     return d;
   }));
@@ -938,7 +954,7 @@ function completeShop(r, result) {
   const shop = r.shops[r.index];
   const lines = r.voice ? hunt.shops.find(s => s.id === (shop.id ? 'you-' + shop.id : 'you'))?.lines || [] : r.lines;
   const price = result.final_price;
-  const matched = price > 0 && result.in_stock === 'yes' && (!r.limits.notes || result.matches === true);
+  const matched = price > 0 && (!r.limits.max || price <= r.limits.max) && (!r.limits.min || price >= r.limits.min) && result.in_stock === 'yes' && (!r.limits.notes || result.matches === true);
   const source = hunt.shops.find(s => s.id === (shop.id ? 'you-' + shop.id : 'you'));
   if (source?.extraction) recordStep(source.extraction.model, 'Read quote for ' + shop.name, source.lang, source.extraction.ms);
   r.history.push({ name: shop.name, lines, result, extraction: source?.extraction, origin: r.voice ? 'Browser voice transcript' : 'Typed practice quote', lang: source?.lang || hunt.lang, price: matched ? price : null });
@@ -949,7 +965,7 @@ function completeShop(r, result) {
   renderPractice();
   r.timer = setTimeout(() => {
     if (session !== r || !r.active) return;
-    if (r.index + 1 < r.shops.length) {
+    if (!(matched && r.limits.below && price <= r.limits.below) && r.index + 1 < r.shops.length) {
       r.index++;
       startShop(r);
     } else {

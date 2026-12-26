@@ -7,7 +7,7 @@ export function nextOffer(facts, quotes, offers) {
   if (offers.length && quote <= offers.at(-1)) return null;
   const best = Math.min(...[facts.onlinePrice, facts.rival?.price, quote].filter(Boolean));
   const { min = 1, max = Infinity, below = Infinity } = facts.preferences || {};
-  if (quote < below && quote <= max && facts.preferences?.below) return null;
+  if (quote <= below && quote <= max && facts.preferences?.below) return null;
   // A competing quote is a ceiling, not permission to bid above a cheaper shop.
   if (facts.rival?.price && facts.rival.price < quote && best === facts.rival.price && !offers.length) {
     const stepDown = best >= 5000 ? 100 : best >= 1000 ? 10 : best >= 100 ? 5 : 1;

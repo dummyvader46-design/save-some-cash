@@ -330,3 +330,9 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 .photo-button[hidden]{display:none}
 #photoStatus{display:block;margin-top:6px;color:var(--soft);font-size:12px}
 @media(max-width:480px){.product-controls{flex-wrap:wrap}.photo-button{min-height:44px}}
+
+.market .brief .price-help{display:inline-block;position:relative;vertical-align:middle}
+.price-help summary{list-style:none;cursor:pointer;padding:0 6px;color:var(--green);font-size:17px}
+.price-help summary::-webkit-details-marker{display:none}
+.price-help[open]{display:block;padding:8px 12px;background:#eff6f1;border-radius:8px;font-size:14px;line-height:1.45}
+.market .brief>div:nth-child(3){grid-column:auto;min-width:0}

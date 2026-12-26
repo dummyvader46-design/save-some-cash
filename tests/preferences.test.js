@@ -22,11 +22,11 @@ test('purchase limits are optional, validated and apply to successive offers', (
   assert.match(turnNote(facts, [260], [], 'hi-IN').note, /Stop bargaining/);
 });
 
-test('only confirmed matching stock below the threshold earns an alert', () => {
+test('only confirmed matching stock at or below the threshold earns an alert', () => {
   const p = preferences({ notes: 'UK 8–12', min: 150, max: 310, below: 290 });
   const deal = { final_price: 289, in_stock: 'yes', matches: true };
   assert.ok(priority(p, deal));
-  assert.ok(!priority(p, { ...deal, final_price: 290 }));
+  assert.ok(priority(p, { ...deal, final_price: 290 }));
   assert.ok(!priority(p, { ...deal, in_stock: 'can_arrange' }));
   assert.ok(!qualifies(p, { ...deal, matches: null }));
   assert.ok(!qualifies(p, { ...deal, final_price: 311 }));
@@ -37,4 +37,21 @@ test('only confirmed matching stock below the threshold earns an alert', () => {
 test('the purchase target must be strictly below a specified ceiling', () => {
   for (const below of [300, 301]) assert.throws(() => preferences({max:300, below}), /lower/);
   assert.equal(preferences({max:300, below:299}).below, 299);
+});
+
+test('delivery exclusions retain the shop discount and a closed shop gets one reopening question', async () => {
+  const { checkResult } = await import('../server/bargain.js');
+  const { quoteContext } = await import('../server/quotes.js');
+  const shop = text => ({ who: 'shop', text });
+  const lines = [shop('300 rupees'), shop('Aapke liye 285'), shop('Delivery 285 mein nahi hogi')];
+  assert.equal(checkResult({first_price:300, final_price:null}, lines).final_price, 285);
+  const closed = [shop('Dukaan poore hafte band hai')];
+  const question = quoteContext(closed, {}).askHindi;
+  assert.match(question, /कब/);
+  const answer = quoteContext([...closed, {who:'us', text:question}, shop('Somvaar se khulegi')], {});
+  assert.ok(answer.closeHindi);
+  assert.ok(quoteContext([shop('Shop closed until Friday, opens at noon')], {}).closeHindi);
+  assert.match(quoteContext([shop('Ek item delivery nahi hogi')], {}).askHindi, /कम से कम/);
+  assert.ok(quoteContext([shop('Let me finish')], {}).askHindi);
+  assert.ok(quoteContext([shop('Rakho phone bhai')], {}).closeHindi);
 });

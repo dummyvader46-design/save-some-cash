@@ -17,6 +17,9 @@ export function shopPrices(lines) {
       continue;
     }
     if (line.who !== 'shop') continue;
+    // Excluding delivery from an existing quote does not withdraw the item price.
+    if (amounts.length === 1 && confirmed.has(amounts[0]) &&
+        /delivery|डिलीवरी/i.test(line.text) && /nahi hogi|नहीं होगी|not included|pickup only/i.test(line.text) && !denied(line.text)) continue;
     // A correction replaces the disputed quote, not every number heard in the sentence.
     const correction = line.text.match(/^(.*?)(?:\bnahi+n?\b|\bnahin\b|नहीं|नही|\bnot\b|\binstead\b|\bi mean\b)[, ।.!]*([\s\S]+)$/iu);
     if (/^(?:teen sau|तीन सौ|three hundred|\d+)\s*(?:nahi+n?|नहीं|no|isn't right)[.!,। ]*$/iu.test(line.text.trim())) {
@@ -61,6 +64,20 @@ export function firmQuote(lines) {
 export function quoteContext(lines, facts) {
   const shop = lines.filter(l => l.who === 'shop' && !l.aside);
   const last = shop.at(-1)?.text || '';
+  if (/rakho (?:phone|bhai)|phone kaat|abhi busy|abhi dukaan pe nahi|abhi dukaan par nahi|अभी दुकान पर नहीं|फोन काट|phone rakh|so raha hoon|so raha hun|सो रहा हूँ|रखो (?:भाई|फोन)|बाद में बात|baad mein baat|busy right now|let me sleep/i.test(last)) return { stop: true, closeHindi: 'ठीक है जी, धन्यवाद। नमस्ते।', instruction: 'End this call now with [END]. No request, no waiting or callback promise.' };
+  const askedOpening = lines.some(l => l.who === 'us' && /कब खुल|when .*open|kab khul/i.test(l.text));
+  if (askedOpening) {
+    if (/^(?:haan|ji|हाँ|जी|yes)[!.। ]*$/i.test(last.trim())) {
+      return { stop:true, askHindi:'जी, बताइए।', instruction:'Let them finish the reopening date. No repeated question.' };
+    }
+    return { stop:true, closeHindi:'ठीक है जी, धन्यवाद। नमस्ते।', instruction:'Reopening addressed. Thank them and finish with [END].' };
+  }
+  if (/dukaan|dukan|shop|store|दुकान/iu.test(last) && /band (?:hai|rahegi|rahega)|बंद (?:है|रहेगी)|closed|बन्द है/iu.test(last) &&
+      !/delivery|डिलीवरी|road|सड़क|gate|service/i.test(last)) {
+    if (/opens? (?:on|at)|khulegi|खुलेगी|khulega|खुलेगा|permanently closed|हमेशा के लिए/i.test(last))
+      return {stop:true, closeHindi:'ठीक है जी, धन्यवाद। नमस्ते।', instruction:'They already told us about reopening. End with [END].'};
+    return {stop:true, askHindi:'अच्छा जी, दुकान फिर कब खुलेगी?', instruction:'Ask once when the shop reopens. Never promise a visit.'};
+  }
   if (/\b(?:kaat do|kaat dijiye|phone rakho|hang up|cut the call|end the call|disconnect the call)\b|काट दो|काट दीजिए|फ़ोन रख/iu.test(last)) {
     return { stop: true, closeHindi: 'ठीक है जी, धन्यवाद। नमस्ते।', instruction: 'They asked to hang up. Thank them and end now with [END]. No further questions.' };
   }
@@ -82,6 +99,18 @@ export function quoteContext(lines, facts) {
   if (/\b(?:what size|kis size|kaun sa size|kaun si size|kya size)\b|किस साइज़|कौन सा साइज/iu.test(last)) {
     return { stop: true, instruction: 'Answer the size question first from the buyer notes. Say the actual permitted range and quantity. If missing ask which sizes are available. No bargaining on this turn.' };
   }
+  const previous = lines.filter(l => l.who === 'us' && !l.aside);
+  if (/answer toh dene|answer to dene|pehle bolne|let me finish|बोलने (?:तो )?दो|जवाब तो देने|lagatar bol/i.test(last))
+    return {stop:true, instruction:'Let the shop speak. No apology or repeated question. Acknowledge once with a brief go ahead.', askHindi:'जी, बताइए।'};
+  if (/delivery|डिलीवरी|डिलिवरी/i.test(last) && /ek (?:item|piece|jodi)|one (?:piece|pair|item)|एक (?:आइटम|पीस|जोड़ी)/i.test(last) &&
+      /nahi|nahin|नहीं|cannot|can’t|minimum order/i.test(last) && !prices(last).length &&
+      !previous.some(l=>/कम से कम कितने|minimum order/i.test(l.text))) {
+    return {stop:true, askHindi:'डिलीवरी के लिए कम से कम कितने रुपये का ऑर्डर चाहिए?', instruction:'Ask only for the minimum order value. Never add extra items without permission.'};
+  }
+  const askedForOpening = previous.some(l => /कब खुले|कब खुल|when .*open|kab khul/i.test(l.text));
+  if (askedForOpening && /khul|खुल|baad|बाद|haft|हफ्त|week|tomorrow|kal|कल|open|pata nahi|पता नहीं/i.test(last)) {
+    return { stop: true, closeHindi: 'ठीक है जी, धन्यवाद। नमस्ते।', instruction: 'Reopening answered. Thank them and finish with [END].' };
+  }
   const deniedNow = denied(last);
   const amounts = shopPrices(lines);
   if (/five minutes|(?:paanch|panch|5|पाँच|पांच)\s*(?:minut|मिनट)/iu.test(last)) {
@@ -94,7 +123,7 @@ export function quoteContext(lines, facts) {
     return { stop: true, closeHindi: close ? 'ठीक है जी, मैं या मेरा दोस्त आकर ले सकते हैं। धन्यवाद, नमस्ते।' : 'ठीक है जी, दुकान से लेने का विकल्प समझ गया। धन्यवाद, नमस्ते।', instruction: 'Delivery is unavailable. Acknowledge pickup as an option and thank them. No more questions, no WhatsApp, no promise. End with [END].' };
   }
   const quoted = amounts.at(-1);
-  const belowGoal = quoted && quoted < facts.preferences?.below && !(quoted > facts.preferences?.max);
+  const belowGoal = quoted && quoted <= facts.preferences?.below && !(quoted > facts.preferences?.max);
   const confirmed = /(?:last (?:price|rate)|final (?:price|rate)|aakhri|aakhiri|akhri|aakhree|fixed hai|isse kam nahi|आखिरी|आख़िरी|फाइनल)/iu.test(last);
   const oneItem = !shop.some(l => prices(l.text).length > 1) && !deniedNow;
   if (oneItem && quoted && (confirmed || belowGoal) && /deliver|डिलीव|डिलिव/i.test(facts.preferences?.notes || '') &&

@@ -196,7 +196,7 @@ export function shopGreeting(name, lang) {
   if (lang === 'en-IN') return `Hello, am I speaking to ${store}?`;
 }
 
-const facts = (h, shop, extra = {}) => ({ preferences: h.preferences, greeting: shopGreeting(shop.name, shop.lang || h.lang), product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
+const facts = (h, shop, extra = {}) => ({ area: h.place?.label?.split(",").slice(0, 2).join(", "), preferences: h.preferences, greeting: shopGreeting(shop.name, shop.lang || h.lang), product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
 const said = ({ who, text, at }) => ({ who, text, ...(at >= 0 && { at: Math.round(at / 100) / 10 }) }); // at: seconds into the call
 export function run(h, shop, transport, f, onDone) {
   // only our own tests are recorded: never a visitor, never a shop
@@ -381,8 +381,11 @@ export async function callShops(h, shopIds, tester) {
   changed(h);
   if (going) return round.next();
   rounds.set(h, round);
-  const lines = config.testPhone ? 1 : 2;
+  const lines = config.testPhone || h.preferences?.below ? 1 : 2;
   round.next = () => {
+    if (h.shops.some(s => !s.practice && priority(h.preferences, s.result))) {
+      for (const { s } of round.queue.splice(0)) Object.assign(s, { state: 'skipped', skipped: 'Target reached' });
+    }
     while (round.ringing < lines && round.queue.length) {
       const { s, tester } = round.queue.shift();
       round.ringing++;

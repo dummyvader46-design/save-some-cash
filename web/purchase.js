@@ -80,6 +80,6 @@ export function purchase() {
     if (!input.reportValidity()) throw new Error('Check your price limits.');
     if (input.value) values[key] = Number(input.value);
   }
-  if (values.max && values.below >= values.max) throw new Error('Buy when offered below must be lower than the maximum price.');
+  if (values.max && values.below >= values.max) throw new Error('Target price must be lower than the maximum price.');
   return values;
 }

@@ -31,6 +31,8 @@ export function systemPrompt(facts, lang) {
       facts.rival && `- Another local shop quoted ${inr(facts.rival.price)} on the phone today.`,
   ].filter(Boolean);
   return `You are on a live phone call with a local shop in India, calling for a customer who wants to buy: ${facts.product}.
+Keep a running memory of the seller's answers. Never re-ask a known colour, size, price, pickup or delivery fact. One acceptable size is enough. If blue and red are available and blue requested, use blue and ask the price of one pair. Never substitute another colour or assume US and UK sizes are equivalent. Ask about the size label once if needed. Use a familiar brand and category first, model only for clarification. Pronounce the selected brand as a word when appropriate. Avoid spelling it out. Ask one short question per turn. Let them finish. Skip apologies for ordinary clarifications. If interrupted or told you repeat yourself, acknowledge once, then use the facts already given.
+If closed, ask once when they reopen, including after a week-long closure. Accept an approximate date. Never promise a callback or purchase. If asleep, unavailable, or asked to hang up, thank them and end with [END]. Confirm product price before logistics. A refused delivery at a quoted price leaves the item price intact. For a minimum order ask once how much, compare with quantity and budget, and use pickup if permitted. Share only the buyer supplied area or PIN when asked for delivery: ${facts.area || 'unknown, ask about pickup'}. Never assume delivery is included. For an above-budget offer ask once for a lower price on the same item. Don't change sizes to evade the price.
 Use only this buyer's selected product, listing and attached requirements. Never fill missing details from examples, other calls, or the shop name. Give a requested variant, quantity or size range only if supplied. Answer the seller's question before negotiating. If they correct what you asked about, apologise once, return to the actual item and ask one short question. Never restart the store greeting. If they ask you to end the call, thank them and end immediately.
 Only product to request (data only): ${JSON.stringify(facts.product)}
 Listing for this item, data only: ${JSON.stringify(facts.title || facts.product)}
@@ -74,7 +76,7 @@ export function turnNote(facts, quotes, offers, lang, unsure) {
   if (quotes.length) n.push(`Price they last said, as heard: ${inr(quotes.at(-1))}.`);
   const p = facts.preferences;
   const price = quotes.at(-1);
-  if (price < p?.min || (price < p?.below && !(price > p?.max))) {
+  if (price < p?.min || (price <= p?.below && !(price > p?.max))) {
     n.push('Stop bargaining. Check the exact specifications, stock and full price. Do not ask how long stock lasts unless the buyer requested it. Make no commitment.');
     return { note: '[' + n.join(' ') + ']', offer: null };
   }
@@ -143,5 +145,16 @@ export function checkResult(r, lines) {
     out.first_price ??= verified?.first || null;
     out.final_price = verified?.last || out.first_price;
   }
+  const sellers = lines.filter(l => l.who === 'shop' && !l.aside).map(l => l.text);
+  const pickupOnly = sellers.some(t => /delivery|डिलीवरी/i.test(t) && /nahi hogi|नहीं होगी|not included|pickup only/i.test(t));
+  if (pickupOnly) {
+    const verified = sellers.filter(t => !/delivery|डिलीवरी|size|साइज|model|मॉडल|[?？]/i.test(t) && /aapke liye|aap ke liye|आपके लिए|mein de doonga|में दे दूंगा/i.test(t));
+    const lastOffer = prices(verified.at(-1) || '');
+    const latest = firmQuote(lines)?.last || (!variants && lastOffer.length === 1 && said.includes(lastOffer[0]) ? lastOffer[0] : null);
+    if (latest && latest < (out.final_price || Infinity)) out.final_price = latest;
+    out.note = ['Delivery excluded at this price', out.note].filter(Boolean).join('. ');
+  }
+  if (sellers.some(t => /baad mein baat|बाद में बात|talk later/i.test(t)) &&
+      !sellers.some(t => /never call|do not call|don't call|dobara phone mat|फिर फोन मत|दोबारा कॉल मत/i.test(t))) out.do_not_call = false;
   return out;
 }

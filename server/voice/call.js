@@ -258,6 +258,14 @@ export class Call extends EventEmitter {
     }
     const { note, offer } = turnNote(this.facts, this.quotes, this.offers, this.lang, this.unsure);
     const competitor = this.facts.rival?.price;
+    const listed = this.facts.onlinePrice;
+    const source = this.facts.source;
+    const quote = this.quotes.at(-1);
+    if (this.lang === 'hi-IN' && !this.offers.length && offer && offer < quote &&
+        listed > 0 && quote >= listed * 0.95 && (!competitor || competitor >= listed) &&
+        ['Amazon', 'Flipkart'].includes(source)) {
+      m.push({ role: 'system', content: 'The listed rate is close. Use only the verified listing, once, in spoken Hindi: ' + source + ' पर ' + listed + ' रुपये में मिल रहा है। आपको इसलिए फोन किया कि शायद आपके यहाँ थोड़ा सस्ता मिल जाए। Then ask for exactly ' + offer + ' rupees. Keep it brief.' });
+    }
     if (this.lang === 'hi-IN' && offer && !this.offers.length && competitor && competitor < this.quotes.at(-1) && offer < competitor && this.facts.rival.practice) {
       return { m, offer, comparison: competitor };
     }
@@ -276,7 +284,8 @@ export class Call extends EventEmitter {
       this.emit('activity', { service: config.judgeModel, result: decision ? 'Pause assessed' : 'Used local pause rules', lang: this.lang, ms: Date.now() - checkedAt });
       return decision;
     };
-    const v = await judge(ours, this.heard, inspect, this.checks++ < 4);
+    const ending = quoteContext(this.lines, this.facts).closeHindi;
+    const v = ending ? { done: 1 } : await judge(ours, this.heard, inspect, this.checks++ < 4);
     if (this.draft !== d) return;
     // A frustrated customer correcting the product is still the same human.
     const continuing = this.lines.some(l => l.who === 'us' && !l.aside && l.text && l.text !== this.facts.greeting) &&
@@ -298,7 +307,8 @@ export class Call extends EventEmitter {
       return this.fixed(line(this.lang, 'hold'));
     }
     this.onHold = false;
-    this.openGate(pauseFor(v.done) - (Date.now() - (this.endAt || Date.now())));
+    const grace = /^(haan|ha|yes|ji|हाँ|जी|matlab|मतलब)[.!। ]*$/i.test(this.heard.trim()) ? 1150 : /(?:lekin|magar|aur|toh|but|and|लेकिन|और|तो)[,.। ]*$/iu.test(this.heard.trim()) ? 1100 : 150;
+    this.openGate(Math.max(grace, pauseFor(v.done)) - (Date.now() - (this.endAt || Date.now())));
   }
   openGate(ms) {
     clearTimeout(this.gate);
@@ -342,9 +352,9 @@ export class Call extends EventEmitter {
         .finally(() => ((s.done = true), this.deliver(d)));
     };
     try {
-      if (closeHindi && this.lang === 'hi-IN') {
+      if (closeHindi && (this.lang === 'hi-IN' || /End this call now/.test(m.at(-1)?.content || ''))) {
         d.end = true;
-        add(closeHindi);
+        add(this.lang === 'hi-IN' ? closeHindi : line(this.lang, 'bye'));
         d.written = true;
         return this.deliver(d);
       }
@@ -421,6 +431,7 @@ export class Call extends EventEmitter {
     const wait = Math.max(0, this.playEnd - Date.now()) + (this.onHold ? 45000 : 6000);
     this.quiet = setTimeout(() => {
       if (this.theyTalk || this.speaking || this.draft) return this.watchSilence();
+      if (this.ending) return;
       this.onHold = false;
       if (++this.nudges > 2) return this.end('no reply');
       this.fixed(line(this.lang, 'nudge'));
