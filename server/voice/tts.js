@@ -88,7 +88,7 @@ export class Voice {
   async say(text, lang, push, signal) {
     if (signal?.aborted) return;
     if (config.tts === 'google') return googleSay(text, lang, push, signal);
-    if (config.streamVoice) return streamSay(text, lang, push, signal);
+    if (config.streamVoice && lang !== 'od-IN') return streamSay(text, lang, push, signal);
     const ws = (this.idle.get(lang) || []).shift() || (await this.open(lang));
     return new Promise((resolve, reject) => {
       const finish = (fn, x, keep) => {

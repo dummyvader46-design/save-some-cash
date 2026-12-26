@@ -43,7 +43,7 @@ When a store or category link has no identifiable item, type the product name or
 
 ## Languages
 
-The call menu supports 10 languages: Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Punjabi, Tamil and Telugu. Calls can use the local language, Hindi, English and a language selected by the buyer. The caller can switch within the available set. Dictation uses the chosen language or the browser language when Local language is selected.
+The call menu supports 11 languages: Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu. Calls can use the local language, Hindi, English and a language selected by the buyer. The caller can switch within the available set. Dictation uses the chosen language or the browser language when Local language is selected.
 
 ## Sarvam products
 
@@ -54,6 +54,7 @@ The call menu supports 10 languages: Bengali, English, Gujarati, Hindi, Kannada,
 | Bulbul v3 | Creates a requested quote voiceover through the text-to-speech API. | [Narration route](server/index.js) |
 | Mayura | Translates each shop’s English quote and conversation summary on request. | [Translation route](server/index.js) |
 | Sarvam Dictate | Turns a microphone clip into editable purchase requirements. | [Dictate route](server/index.js) |
+| Bulbul v3 in Odia | Speaks Odia replies in browser voice practice. | [Voice output](server/voice/tts.js) |
 | Saaras v4 | Transcribes the shopkeeper's speech in real time using Roman letters. | [Speech recognition](server/voice/stt.js) |
 | Sarvam 105B Conversations | Generates replies during the call. | [Conversation requests](server/sarvam.js) |
 | Sarvam 105B | Extracts prices, stock, specification matches, bill and warranty details from the transcript. | [Result extraction](server/hunt.js), [API client](server/sarvam.js) |

@@ -80,9 +80,12 @@ test('how long to wait after they pause', async () => {
   assert.equal(pauseFor(plain.done), 150);
   assert.ok((await judge('', 'ek minute check karta hoon', async () => null)).hold);
 });
-test('every language has every fixed line', () => {
+test('every language has every fixed line', async () => {
+  const { languagesFor, line } = await import('../server/languages.js');
+  assert.equal(languagesFor('Odisha')[0], 'od-IN');
+  assert.match(line('od-IN', 'hello', 'ମଗ୍'), /ମଗ୍/);
   for (const [k, l] of Object.entries(LANGS)) for (const f of ['hello', 'back', 'nudge', 'hold', 'bye', 'think']) assert.ok(l[f], `${k} ${f}`);
-  assert.equal(Object.keys(LANGS).length, 10);
+  assert.equal(Object.keys(LANGS).length, 11);
 });
 
 test('area suggestions: India only, no repeats, suburbs before villages', async () => {
