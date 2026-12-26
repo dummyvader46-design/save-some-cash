@@ -49,8 +49,8 @@ export function firmQuote(lines) {
   for (const l of lines) {
     if (l.who !== 'shop' || l.aside) continue;
     const t = l.text;
-    const amounts = prices(t);
-    if (amounts.length > 1 || /per size|different sizes|alag alag|delivery charge|shipping fee|advance|deposit|extra|plus gst|plus tax|online|amazon|flipkart|other shop|another shop|दूसरी दुकान|अलग अलग|अलग-अलग/i.test(t)) return null;
+    const amounts = [...new Set(prices(t))];
+    if (new Set(amounts).size > 1 || /per size|different sizes|alag alag|delivery charge|shipping fee|advance|deposit|extra|plus gst|plus tax|online|amazon|flipkart|other shop|another shop|दूसरी दुकान|अलग अलग|अलग-अलग/i.test(t)) return null;
     const n = amounts[0];
     if (!n || !valid.has(n) || denied(t)) continue;
     if (/[?？]|does that work|karoge|kar doge|bata rahe ho|aapne bola|you said|can you|will you/i.test(t)) continue;
@@ -64,7 +64,7 @@ export function firmQuote(lines) {
 export function quoteContext(lines, facts) {
   const shop = lines.filter(l => l.who === 'shop' && !l.aside);
   const last = shop.at(-1)?.text || '';
-  if (/rakho (?:phone|bhai)|phone kaat|abhi busy|abhi dukaan pe nahi|abhi dukaan par nahi|अभी दुकान पर नहीं|फोन काट|phone rakh|so raha hoon|so raha hun|सो रहा हूँ|रखो (?:भाई|फोन)|बाद में बात|baad mein baat|busy right now|let me sleep/i.test(last)) return { stop: true, closeHindi: 'ठीक है जी, धन्यवाद। नमस्ते।', instruction: 'End this call now with [END]. No request, no waiting or callback promise.' };
+  if (/rakh dijiye|rakh deejiye|rakhiye|call kar (?:lunga|loonga|dunga|doonga)|call back kar|फोन रख दीजिए|रख दीजिए|rakho (?:phone|bhai)|phone kaat|abhi busy|abhi dukaan pe nahi|abhi dukaan par nahi|अभी दुकान पर नहीं|फोन काट|phone rakh|so raha hoon|so raha hun|सो रहा हूँ|रखो (?:भाई|फोन)|बाद में बात|baad mein baat|busy right now|let me sleep/i.test(last)) return { stop: true, closeHindi: 'ठीक है जी, धन्यवाद। नमस्ते।', instruction: 'End this call now with [END]. No request, no waiting or callback promise.' };
   const askedOpening = lines.some(l => l.who === 'us' && /कब खुल|when .*open|kab khul/i.test(l.text));
   if (askedOpening) {
     if (/^(?:haan|ji|हाँ|जी|yes)[!.। ]*$/i.test(last.trim())) {

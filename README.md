@@ -49,7 +49,7 @@ For example, with no tighter limit, if one seller quotes ₹294 and the next ask
 
 ### How the buyer negotiates
 
-The caller asks for a clear quote before bidding. It keeps sizes separate, respects a fixed price and uses an earlier matching offer only once. For background, see [Harvard’s advice on reciprocal concessions](https://www.pon.harvard.edu/daily/four-strategies-for-making-concessions/), the [Stanford CraigslistBargain example](https://github.com/stanfordnlp/cocoa/blob/master/craigslistbargain/README.md) and [the paper on separating strategy from dialogue](https://aclanthology.org/D18-1256/).
+The caller uses short, varied acknowledgements only when relevant and asks whether delivery is available before asking its charge. The caller asks for a clear quote before bidding. It keeps sizes separate, respects a fixed price and uses an earlier matching offer only once. For background, see [Harvard’s advice on reciprocal concessions](https://www.pon.harvard.edu/daily/four-strategies-for-making-concessions/), the [Stanford CraigslistBargain example](https://github.com/stanfordnlp/cocoa/blob/master/craigslistbargain/README.md) and [the paper on separating strategy from dialogue](https://aclanthology.org/D18-1256/).
 
 
 When a store or category link has no identifiable item, type the product name or paste a direct product page. Changing the product clears the previous shop list, item notes and price limits. The practice dialog shows the new name before the microphone starts.

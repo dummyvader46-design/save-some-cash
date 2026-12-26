@@ -78,3 +78,9 @@ test('a buyer size question does not split a single negotiated offer into varian
     shop('Accha, do sau pachasi mein de doonga.')];
   assert.equal(checkResult({}, lines).final_price, 285);
 });
+
+test('repeated identical spoken prices stay a quote and a callback request ends the call', () => {
+  const lines = [shop('Teen sau.'), shop('Teen teen teen sau rupaye hai, teen sau rupaye.')];
+  assert.equal(checkResult({first_price:null, final_price:null}, lines).final_price, 300);
+  assert.ok(quoteContext([shop('Main aapko call karta hoon, rakh dijiye')], {}).closeHindi);
+});

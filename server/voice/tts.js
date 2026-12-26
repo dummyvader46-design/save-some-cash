@@ -87,6 +87,8 @@ export class Voice {
   }
   async say(text, lang, push, signal) {
     if (signal?.aborted) return;
+    // Pronounce this brand as a word while leaving the transcript unchanged.
+    text = text.replace(/\bSPARX\b/gi, lang === 'hi-IN' ? 'स्पार्क्स' : 'Sparks');
     if (config.tts === 'google') return googleSay(text, lang, push, signal);
     if (config.streamVoice && lang !== 'od-IN') return streamSay(text, lang, push, signal);
     const ws = (this.idle.get(lang) || []).shift() || (await this.open(lang));

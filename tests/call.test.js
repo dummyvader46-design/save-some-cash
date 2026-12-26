@@ -200,3 +200,14 @@ test('the voice never raises a size quote and respects a correction', async () =
   assert.deepEqual(c.call.quotes, [240, 310]);
   c.call.end('test');
 });
+
+test('brand pronunciation is a word in generated Hindi and English audio', async () => {
+  const { Voice } = await import('../server/voice/tts.js');
+  const voice = new Voice();
+  try {
+    await voice.say('SPARX chappal', 'hi-IN', () => {});
+    assert.match(S.spoken.at(-1), /स्पार्क्स/);
+    await voice.say('SPARX slippers', 'en-IN', () => {});
+    assert.match(S.spoken.at(-1), /Sparks/);
+  } finally { voice.close(); }
+});
