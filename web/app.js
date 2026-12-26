@@ -870,7 +870,7 @@ function renderPractice() {
     const d = el('details', 'pastshop');
     d.open = entry.expanded;
     d.ontoggle = () => { entry.expanded = d.open; };
-    d.append(el('summary', '', entry.name + ' · ' + (entry.price ? inr(entry.price) : 'No confirmed quote')));
+    d.append(el('summary', '', entry.name + ' · ' + (entry.result?.final_price ? inr(entry.result.final_price) + (entry.price ? '' : ' quoted · match or budget not confirmed') : 'No price captured')));
     d.append(quoteTools(entry));
     d.append(discussion(entry));
     for (const l of entry.lines) d.append(el('p', '', (l.who === 'shop' ? 'Shop: ' : 'Buyer: ') + l.text));

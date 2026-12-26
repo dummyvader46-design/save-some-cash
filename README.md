@@ -158,3 +158,5 @@ See [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the
 Browser comparisons run one shop at a time. Voice practice uses the microphone and one practice session per shop. Text practice uses typed prices and a rule-based buyer.
 
 Browser practice is available on the live site. The site is in test-phone mode. Real shop calling is still being tested. Check the quoted model, total and availability with the seller before buying.
+
+Practice results show the price captured from each seller, including quotes that still need a specification or budget check. The agent asks about additional charges when relevant to the item or raised in the conversation.
