@@ -139,7 +139,7 @@ const mapped = s => !s.practice && Number.isFinite(s.lat) && Number.isFinite(s.l
 let plotted = '';
 function drawShops(h) {
   if (!map || $('mapbox').hidden) return;
-  const shops = h.shops.filter(s => !s.practice);
+  const shops = h.shops.filter(s => !s.practice && s.phone);
   const key = JSON.stringify([h.id, open, h.best?.shopId, shops.map(s => [s.id, s.lat, s.lng, s.state, s.name, s.result?.final_price])]);
   if (key === plotted) return;
   plotted = key;
@@ -295,7 +295,7 @@ function detail(s) {
   if (r.warranty) bits.push('warranty');
   return [bits.filter(Boolean).join(', '), /^(null|undefined|none)$/i.test(String(r.note).trim()) ? '' : /^(null|undefined|none)$/i.test(String(r.note).trim()) ? '' : r.note].filter(Boolean).join('. ');
 }
-const AT_ONCE = 3; // the server holds everyone to this too
+const selectionLimit = () => canDial() ? 3 : (hunt?.shops || []).filter(selectable).length;
 const toCall = h => h.shops.filter(s => !s.practice && s.phone && s.fits !== false && ['ready', 'no answer', 'skipped'].includes(s.state));
 const away = (text, href) => Object.assign(el('a', '', text), { href, onclick: e => e.stopPropagation(), ...(href.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' }) });
 const picked = new Set();
@@ -303,9 +303,9 @@ const selectable = s => !s.practice && s.phone && !BUSY.includes(s.state);
 let sending = false, session = null;
 
 function updateSelection() {
-  const full = picked.size >= AT_ONCE;
+  const full = picked.size >= selectionLimit();
   $('selection').hidden = !picked.size;
-  $('count').textContent = `${picked.size} of ${AT_ONCE} selected`;
+  $('count').textContent = `${picked.size} of ${selectionLimit()} selected`;
   $('callpicked').textContent = 'Call selected';
   $('callpicked').disabled = sending || !picked.size;
   $('callall').hidden = !!picked.size;
@@ -353,7 +353,7 @@ function shopRow(s, win, number) {
       box.setAttribute('aria-label', 'Select ' + s.name);
       box.onclick = e => e.stopPropagation();
       box.onchange = () => {
-        if (box.checked && picked.size < AT_ONCE) picked.add(s.id);
+        if (box.checked && picked.size < selectionLimit()) picked.add(s.id);
         else picked.delete(s.id);
         updateSelection();
       };
@@ -396,7 +396,7 @@ function show(h) {
   $('priority').textContent = b?.priority ? 'Below your deal price · ' + b.name + ' has it for ' + inr(b.price) + '. Review the quote now.' : '';
   $('best').hidden = !b;
   if (b) $('best').replaceChildren(el('span', '', `Best: ${b.name}`), el('b', '', inr(b.price)), el('span', '', b.saved > 0 ? `${inr(b.saved)} less than online` : b.bargained > 0 ? `${inr(b.bargained)} bargained off` : 'online is still cheaper or the same'));
-  const list = h.shops.filter(s => !s.practice);
+  const list = h.shops.filter(s => !s.practice && s.phone);
   const live = h.shops.find(s => s.state === 'talking');
   if (live && (!open || h.shops.find(s => s.id === open)?.state !== 'talking')) {
     open = live.id;
@@ -417,9 +417,9 @@ function show(h) {
     p.onclick = () => { page = i; show(hunt); $('callbar').scrollIntoView({ block: 'nearest' }); };
     return p;
   }));
-  const callable = list.filter(s => s.phone), rest = toCall(h).slice(0, AT_ONCE);
+  const callable = list.filter(s => s.phone), rest = toCall(h).slice(0, selectionLimit());
   $('callbar').hidden = !callable.length;
-  $('found').textContent = `${list.length} shops, ${callable.length} with a phone number`;
+  $('found').textContent = `${list.length} shops with phone numbers`;
   $('codebox').hidden = !TEAM;
   $('callall').disabled = sending || !rest.length || h.state === 'calling';
   $('callall').textContent = rest.length > 1 ? 'Call ' + rest.length + ' shops' : 'Call';
@@ -452,7 +452,7 @@ async function ringShops(shopIds) {
   } catch (e) { fail(e); $('error').scrollIntoView({ block: 'center' }); }
 }
 $('callall').onclick = () => {
-  const ids = toCall(hunt).slice(0, AT_ONCE).map(s => s.id);
+  const ids = toCall(hunt).slice(0, selectionLimit()).map(s => s.id);
   if (!canDial()) return testShops(ids);
   if (confirm(`Call ${ids.length} shop${ids.length === 1 ? '' : 's'} now?`)) ringShops(ids);
 };
