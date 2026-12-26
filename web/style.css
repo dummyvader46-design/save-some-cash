@@ -308,3 +308,11 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 
 .photo-input{grid-column:1/-1;min-width:0}
 .photo-input input,#billfile{max-width:100%;display:block;margin:8px 0}
+
+.shopping-modes{display:flex;flex-wrap:wrap;gap:6px;padding:5px;background:#eff4ef;border-radius:16px;margin:16px 0}
+.shopping-modes button{background:transparent;border:0;color:var(--ink);padding:12px 18px;border-radius:12px;font:inherit;font-weight:700;cursor:pointer}
+.shopping-modes [aria-pressed=true]{background:var(--green);color:white}
+#demoRow{margin:12px 0 18px}
+#demoFeedback{font-size:14px;color:var(--soft);margin-left:10px}
+#form[hidden],#bill[hidden],#demoRow[hidden]{display:none}
+@media(max-width:620px){.shopping-modes button{width:100%;font-size:14px}#demoFeedback:not(:empty){display:block;margin:6px 0}}

@@ -164,6 +164,12 @@ test('a voice that streams over HTTP: phone-format sound, every language, and it
     for (const lang of Object.keys(LANGS)) {
       let n = 0;
       await new Voice().say('ok', lang, b => (n += b.length));
+      if (lang === 'od-IN') {
+        // The custom HTTP voice lacks an Odia speaker. The socket supplies the audio.
+        assert.equal(n, 1600);
+        assert.ok(S.streamed.every(request => request.language_code !== lang));
+        continue;
+      }
       const sent = S.streamed.at(-1);
       assert.equal(n, 1600);
       assert.ok(sent.speaker, lang);

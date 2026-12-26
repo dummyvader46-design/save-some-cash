@@ -254,6 +254,7 @@ function invalidateProduct() {
   if (current === purchaseFor && purchaseFor) return;
   fail();
   resetMaximum();
+  $('demoFeedback').textContent = '';
   ++revision;
   if (purchaseFor || hunt || product) {
     for (const field of ['notes', 'budget-max', 'budget-below']) $(field).value = '';
@@ -932,6 +933,22 @@ function completeShop(r, result) {
 }
 
 // Opening a saved example fills the form only. The buyer starts the search.
+function chooseProductMode(upload) {
+  $('form').hidden = $('demoRow').hidden = upload;
+  $('bill').hidden = !upload;
+  $('selectProduct').setAttribute('aria-pressed', String(!upload));
+  $('selectBill').setAttribute('aria-pressed', String(upload));
+  fail();
+}
+$('selectProduct').onclick = () => chooseProductMode(false);
+$('selectBill').onclick = () => chooseProductMode(true);
+$('sample').onclick = () => {
+  if (session?.active) return $('talk').scrollIntoView({ block: 'center' });
+  fillSparx();
+  $('demoFeedback').textContent = 'SPARX details loaded. Review them, then choose Find my shop.';
+  $('find').scrollIntoView({block:'nearest', behavior:'smooth'});
+};
+
 function fillSparx() {
   clearTimeout(typing);
   asked++;
@@ -948,6 +965,7 @@ function fillSparx() {
   $('dictation').textContent = '';
   $('notes').value = 'Blue men’s flip-flops only. Any UK size from 8 to 12 works. Ask if they can deliver today. If delivery is unavailable, tell them that I or a friend will pick up the pair.';
   resetMaximum();
+  $('budget-max').value = '304';
   $('budget-below').value = '280';
 }
 

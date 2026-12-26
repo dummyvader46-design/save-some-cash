@@ -34,6 +34,18 @@
     </div>
     <div class="panel">
     <h2><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM5 13v8h14v-8M10 21v-5h4v5"/></svg> Find nearby shops</h2>
+    <div class="shopping-modes" role="group" aria-label="How would you like to start?">
+      <button type="button" id="selectProduct" aria-pressed="true" aria-controls="form">Select a product</button>
+      <button type="button" id="selectBill" aria-pressed="false" aria-controls="bill">Upload a bill, warranty card or shop quote</button>
+    </div>
+  <div hidden id="bill" class="quote-tools">
+    <p>Send a PDF, JPG or PNG up to 2 MB to Sarvam Document AI. Check the extracted terms before comparing.</p>
+    <input type="file" id="billfile" aria-label="Choose a purchase document" accept="application/pdf,image/jpeg,image/png">
+    <button type="button" id="extractBill" class="try">Read document</button>
+    <p id="billstatus" role="status"></p>
+  </div>
+    <div id="demoRow"><button type="button" class="link" id="sample">Try with demo data</button>
+    <span id="demoFeedback" role="status"></span></div>
     <form id="form">
       <label class="wide">Product
         <span class="control"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM15 15l6 6"/></svg><input id="input" required autocomplete="off" placeholder="Product name or Amazon / Flipkart link"></span>
@@ -72,7 +84,7 @@
         <small>Enter an amount lower than your maximum. We’ll confirm a matching offer below it and stop bargaining. You decide whether to buy.</small>
       </div>
       <div class="decide">
-        <button class="main" id="find">Find shops</button>
+        <button class="main" id="find">Find my shop</button>
         <span>or</span>
         <button class="try" id="practice" type="button">Test as shopkeeper</button>
       </div>
@@ -89,13 +101,7 @@
     </div>
   </div>
 
-  <details id="bill" class="quote-tools">
-    <summary>Compare a bill, warranty card or shop quote</summary>
-    <p>Send a PDF, JPG or PNG up to 2 MB to Sarvam Document AI. Check the extracted terms before comparing.</p>
-    <input type="file" id="billfile" aria-label="Choose a purchase document" accept="application/pdf,image/jpeg,image/png">
-    <button type="button" id="extractBill" class="try">Read document</button>
-    <p id="billstatus" role="status"></p>
-  </details>
+
   <section id="result" hidden>
     <div class="product">
       <img id="photo" alt="" hidden>
