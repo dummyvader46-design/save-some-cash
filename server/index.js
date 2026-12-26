@@ -97,6 +97,23 @@ const routes = {
     ceiling(req, 'search', config.dailySearches);
     return mark(req, await createHunt({ preferences: preferences(b.preferences), product, area, at, radiusKm: b.radiusKm, lang: b.lang }));
   },
+  'POST /api/translate': async req => {
+    limit(req, 'translate', 30);
+    const { summary, lang } = await body(req);
+    if (!Object.hasOwn(LANGS, lang) || lang === 'en-IN' || typeof summary !== 'string' ||
+        !summary.trim() || summary.length > 1000) throw new Error('Choose a supported translation language.');
+    ceiling(req, 'translate', 300);
+    const start = Date.now();
+    const response = await fetch(config.sarvamHttp + '/translate', {
+      method: 'POST', signal: AbortSignal.timeout(15000),
+      headers: { 'api-subscription-key': config.sarvamKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ input: summary, source_language_code: 'en-IN', target_language_code: lang, model: 'mayura:v1' })
+    });
+    if (!response.ok) throw new Error('Translation unavailable. See the original summary.');
+    const data = await response.json();
+    if (!data.translated_text?.trim()) throw new Error('No translation returned.');
+    return { text: data.translated_text, ms: Date.now() - start };
+  },
   'POST /api/dictate': async req => {
     limit(req, 'dictate', 12);
     ceiling(req, 'dictate', 100);

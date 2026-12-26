@@ -457,6 +457,35 @@ function show(h) {
   if (found && list.some(mapped) && !map) openMap().catch(() => fail(new Error('Map unavailable. You can still use the shop list.')));
   if (found && h.shops.length) $('callbar').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+function quoteTools(shop) {
+  const panel = el('div', 'quote-tools');
+  const language = el('select');
+  language.setAttribute('aria-label', 'Translate quote and summary for ' + shop.name);
+  for (const l of status.languages || []) {
+    if (l.code !== 'en-IN') language.add(new Option(l.name, l.code));
+  }
+  language.value = [$('lang').value, shop.lang, 'hi-IN'].find(code => code && code !== 'en-IN');
+  const translate = el('button', 'link', 'Translate quote & summary');
+  translate.type = 'button';
+  const output = el('p');
+  output.setAttribute('aria-live', 'polite');
+  const price = shop.result.final_price;
+  const summary = (price ? 'Shop quote: ' + price + ' rupees. ' : 'No confirmed price. ') + detail(shop);
+  panel.append(el('p', '', summary), language, translate, output);
+  language.onchange = () => { output.textContent = ''; };
+  translate.onclick = async () => {
+    translate.disabled = language.disabled = true;
+    const lang = language.value;
+    output.textContent = 'Translating…';
+    try {
+      const result = await api('/api/translate', { summary: summary.slice(0, 1000), lang });
+      output.textContent = result.text + ' · Mayura · ' + lang + ' · ' + result.ms + ' ms';
+    } catch (e) { output.textContent = e.message; }
+    finally { translate.disabled = language.disabled = false; }
+  };
+  return panel;
+}
+
 function drawLines() {
   if (session?.active || (session && !open)) return renderPractice();
   const s = hunt.shops.find(x => x.id === open);
@@ -465,6 +494,7 @@ function drawLines() {
   const stuck = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   if (!s?.lines.length) return box.replaceChildren(el('p', 'empty', s ? 'Nothing said yet.' : 'Every call shows up here, word by word, as it happens.'));
   box.replaceChildren(...s.lines.map(l => el('div', `l ${l.who}`, l.text)));
+  if (s.result) box.prepend(quoteTools(s));
   if (stuck) box.scrollTop = box.scrollHeight;
 }
 async function ringShops(shopIds) {
@@ -638,6 +668,7 @@ function renderPractice() {
     d.open = entry.expanded;
     d.ontoggle = () => { entry.expanded = d.open; };
     d.append(el('summary', '', entry.name + ' · ' + (entry.price ? inr(entry.price) : 'No confirmed quote')));
+    d.append(quoteTools(entry));
     for (const l of entry.lines) d.append(el('p', '', (l.who === 'shop' ? 'Shop: ' : 'Buyer: ') + l.text));
     return d;
   }));
@@ -751,7 +782,7 @@ function completeShop(r, result) {
   const lines = r.voice ? hunt.shops.find(s => s.id === (shop.id ? 'you-' + shop.id : 'you'))?.lines || [] : r.lines;
   const price = result.final_price;
   const matched = price > 0 && result.in_stock === 'yes' && (!r.limits.notes || result.matches === true);
-  r.history.push({ name: shop.name, lines, price: matched ? price : null });
+  r.history.push({ name: shop.name, lines, result, lang: hunt.lang, price: matched ? price : null });
   if (matched && (!r.best || price < r.best.price)) r.best = { name: shop.name, price };
   $('quoteForm').hidden = true;
   $('disconnect').disabled = true;

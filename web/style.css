@@ -285,3 +285,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 #talk:has(#round:not([hidden])) #hang{display:none}
 #talk #who{overflow-wrap:anywhere}
 #quoteForm[hidden],#roundButtons[hidden],#round[hidden]{display:none}
+
+.quote-tools{padding:12px;background:white;border-radius:12px;margin-bottom:12px;overflow-wrap:break-word}
+.quote-tools select{width:auto;max-width:100%;margin-right:10px}
+.quote-tools p{margin:6px 0}
