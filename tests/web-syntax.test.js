@@ -9,3 +9,8 @@ test('the browser can parse every JavaScript module before deployment', () => {
     assert.equal(check.status, 0, check.stderr);
   }
 });
+test('the team code box shows before the first call: a call started without the code is never recorded', async () => {
+  const fs = await import('node:fs');
+  const js = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+  assert.match(js, /if \(TEAM\) \$\('codebox'\)\.hidden = false/);
+});
