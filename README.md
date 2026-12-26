@@ -16,7 +16,7 @@ When a shop lowers its quote for one item, the next shop can hear that revised p
 
 1. Paste a listing or type a product. Check the name and online price if available.
 2. Enter an area or pincode, use your location or pick a spot on the map. Choose 2, 5 or 10 km and a call language. Browser practice only needs a product.
-3. Type or **Dictate** what matters. You have 600 characters. For example, “Any UK size from 8 to 12 works” or “Ask about both automatic and semi-automatic machines.” Stop dictation and edit the text before searching. Dictation uses browser speech recognition where available. The browser may send audio to its speech service.
+3. Type or **Dictate** what matters. You have 600 characters. For example, “Any UK size from 8 to 12 works” or “Ask about both automatic and semi-automatic machines.” Stop dictation and edit the text before searching. Sarvam Dictate sends up to 25 seconds of audio to Sarvam. Choose the call language first. The default for dictation is Hindi. Type if voice input fails.
 4. Set a maximum and optionally choose **Stop bargaining below**. Once a matching quote is strictly below that price and within budget, the caller confirms it and stops negotiating. You decide whether to buy.
 5. Choose **Find shops**. The list and map show only shops with phone numbers. The numbered pins match the shop list. For slippers and flip-flops, footwear sellers appear first by distance. In browser practice, use **Call** for one shop or tick any number of listed shops in the order you want and choose **Call selected**. Choose **Test as shopkeeper** once. Each conversation starts after the previous one finishes. Use **Hang up** to advance or **Stop all** to cancel. No shop receives a phone call in this mode.
 6. Review the transcript, final price, bill and warranty details. Quotes outside the limits or with unconfirmed specifications stay out of the best-price comparison. The buyer decides whether to order. The app does not pay or book purchases.
@@ -49,6 +49,7 @@ The call menu supports 10 languages: Bengali, English, Gujarati, Hindi, Kannada,
 
 | Product | Use | Code |
 | --- | --- | --- |
+| Sarvam Dictate | Turns a microphone clip into editable purchase requirements. | [Dictate route](server/index.js) |
 | Saaras v4 | Transcribes the shopkeeper's speech in real time using Roman letters. | [Speech recognition](server/voice/stt.js) |
 | Sarvam 105B Conversations | Generates replies during the call. | [Conversation requests](server/sarvam.js) |
 | Sarvam 105B | Extracts prices, stock, specification matches, bill and warranty details from the transcript. | [Result extraction](server/hunt.js), [API client](server/sarvam.js) |

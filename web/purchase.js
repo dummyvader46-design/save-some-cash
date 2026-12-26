@@ -2,50 +2,75 @@ const field = id => document.getElementById(id);
 const mic = field('dictate');
 const notes = field('notes');
 const message = field('dictation');
-const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let active;
-
-if (!Recognition) {
+const label = field('micLabel');
+label.textContent = 'Sarvam Dictate';
+if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) {
   mic.hidden = true;
-  message.textContent = 'Voice input is unavailable in this browser. Type your requirements here.';
+  message.textContent = 'Voice unavailable. Type your requirements.';
 }
 
-mic.onclick = () => {
-  if (active) {
-    active.stop();
-    return;
-  }
-  const speech = new Recognition();
-  speech.lang = field('lang').value || navigator.language || 'en-IN';
-  speech.continuous = true;
-  speech.onresult = event => {
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      if (!event.results[i].isFinal) continue;
-      const draft = (notes.value.trim() + ' ' + event.results[i][0].transcript).trim();
-      notes.value = draft.slice(0, notes.maxLength);
-      if (draft.length > notes.maxLength) {
-        message.textContent = '600 characters reached. Check the last sentence.';
-        speech.stop();
+mic.onclick = async () => {
+  if (active) return active.stop();
+  mic.disabled = true;
+  const product = field('input').value;
+  const lang = field('lang').value || 'hi-IN';
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const recorder = new MediaRecorder(stream);
+    const chunks = [];
+    recorder.ondataavailable = event => chunks.push(event.data);
+    recorder.onstop = async () => {
+      clearTimeout(timer);
+      stream.getTracks().forEach(track => track.stop());
+      mic.disabled = true;
+      message.textContent = 'Sarvam Dictate is processing your clip…';
+      try {
+        const audio = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result.split(',')[1]);
+          reader.onerror = reject;
+          reader.readAsDataURL(new Blob(chunks));
+        });
+        const response = await fetch('/api/dictate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ audio, lang, mime: recorder.mimeType.split(';')[0] })
+        });
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (product !== field('input').value) return;
+        const combined = [notes.value.trim(), result.text].filter(Boolean).join(' ');
+        if (combined.length > notes.maxLength) throw new Error();
+        notes.value = combined;
+        notes.dispatchEvent(new Event('input', { bubbles: true }));
+        message.textContent = 'Sarvam Dictate · ' + result.lang + ' · ' + result.ms + ' ms · Review the text and prices.';
+      } catch {
+        message.textContent = 'Dictation failed. Type your requirements within 600 characters.';
+      } finally {
+        active = null;
+        mic.disabled = false;
+        label.textContent = 'Sarvam Dictate';
+        mic.setAttribute('aria-pressed', 'false');
       }
-    }
-  };
-  speech.onerror = () => { message.textContent = 'Could not capture speech. Check microphone access or type your requirements.'; };
-  speech.onend = () => {
-    active = null;
-    mic.setAttribute('aria-pressed', 'false');
-    field('micLabel').textContent = 'Dictate';
-    if (message.textContent.startsWith('Listening')) message.textContent = 'Check the wording and amounts before continuing.';
-  };
-  speech.start();
-  active = speech;
-  mic.setAttribute('aria-pressed', 'true');
-  field('micLabel').textContent = 'Stop';
-  message.textContent = 'Listening… Stop when finished, then check your text.';
+    };
+    recorder.start();
+    active = recorder;
+    const timer = setTimeout(() => recorder.stop(), 25000);
+    mic.disabled = false;
+    mic.setAttribute('aria-pressed', 'true');
+    label.textContent = 'Stop';
+    message.textContent = 'Listening in ' + lang + ' for up to 25 seconds. Stop to send audio to Sarvam.';
+  } catch {
+    stream?.getTracks().forEach(track => track.stop());
+    mic.disabled = false;
+    message.textContent = 'Microphone unavailable. Type your requirements.';
+  }
 };
 
 export function purchase() {
-  if (active) {
-    active.stop();
+  if (active || mic.disabled) {
+    if (active?.state === 'recording') active.stop();
     throw new Error('Review the dictated text, then try again.');
   }
   const values = { notes: notes.value.trim() };

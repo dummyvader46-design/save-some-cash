@@ -54,9 +54,9 @@ function ceiling(req, what, max) {
   today[what].n++;
   fs.writeFileSync(TODAY, JSON.stringify(today), { mode: 0o600 });
 }
-const text = async req => {
+const text = async (req, maximum = 2e4) => {
   let s = '';
-  for await (const c of req) if ((s += c).length > 2e4) throw Object.assign(new Error('Too long'), { status: 413 });
+  for await (const c of req) if ((s += c).length > maximum) throw Object.assign(new Error('Too long'), { status: 413 });
   return s;
 };
 const body = async req => {
@@ -96,6 +96,24 @@ const routes = {
     const at = inIndia(b.at) ? { label: area, lat: b.at.lat, lng: b.at.lng, state: String(b.at.state || '') } : null; // picked from the list or the map
     ceiling(req, 'search', config.dailySearches);
     return mark(req, await createHunt({ preferences: preferences(b.preferences), product, area, at, radiusKm: b.radiusKm, lang: b.lang }));
+  },
+  'POST /api/dictate': async req => {
+    limit(req, 'dictate', 12);
+    ceiling(req, 'dictate', 100);
+    const { audio, lang, mime } = JSON.parse(await text(req, 2000000));
+    if (!Object.hasOwn(LANGS, lang) || !['audio/webm','audio/mp4','audio/ogg'].includes(mime) ||
+        typeof audio !== 'string' || !audio || !config.sarvamKey) throw new Error('Dictate unavailable. Type your requirements.');
+    const form = new FormData();
+    form.append('file', new Blob([Buffer.from(audio, 'base64')], { type: mime }), 'clip.' + mime.split('/')[1]);
+    form.append('language_code', lang);
+    const start = Date.now();
+    const response = await fetch(config.sarvamHttp + '/v2/dictate', {
+      method: 'POST', headers: { 'api-subscription-key': config.sarvamKey }, body: form, signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) throw new Error('Dictate unavailable. Type your requirements.');
+    const result = await response.json();
+    if (!result.text?.trim()) throw new Error('No speech detected.');
+    return { text: result.text.trim(), ms: Date.now() - start, lang };
   },
   'POST /api/practice': async req => {
     limit(req, 'practice', 12);
