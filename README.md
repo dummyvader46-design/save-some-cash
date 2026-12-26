@@ -16,6 +16,10 @@ Open the homepage with `#sparx` at the end of the address to load the SPARX flip
 
 Choose **Review call evidence** in a shop result to see measured speech response times and service events when available. An earlier quote is labelled when it wins over a later price. Typed practice identifies the entered quote. Expand **Activity** to see events received in this tab. Timings are measured at the service request or first response. Completed quotes show the extraction model when available. The transcript lets you check the terms.
 
+## Problem
+
+Comparing a listing with nearby shop prices takes time. The assistant asks shops about availability and price so buyers can compare their options.
+
 ## How it works
 
 When relevant, the caller can ask about installation charges, optional accessories, pickup discounts and the requested quantity. It does not assume extra charges.
@@ -30,11 +34,10 @@ When a shop lowers its quote for one item, the next shop can hear that revised p
 3. Type or **Dictate** what matters. You have 600 characters. For example, “Any UK size from 8 to 12 works” or “Ask about both automatic and semi-automatic machines.” Stop dictation and edit the text before searching. Sarvam Dictate sends up to 25 seconds of audio to Sarvam. Choose the call language first. The default for dictation is Hindi. Type if voice input fails.
 4. An Amazon or Flipkart product link with a fetched price defaults to the listed price. Choose **Custom** to enter your own maximum. If the price cannot be fetched, enter a custom amount. Set **Target price** lower than the maximum if you enter both. Once a matching quote is at or below that price and within budget, the caller confirms it and stops negotiating. You decide whether to buy.
 5. Choose **Find my shop**. Search progress appears alongside the map on wide screens and above it on phones. The list and map show only shops with phone numbers. Select a numbered pin to see the shop name and distance when available. For slippers and flip-flops, footwear sellers appear first by distance. In browser practice, use **Call** for one shop or tick any number of listed shops in the order you want and choose **Call selected**. Choose **Test as shopkeeper** once. Each conversation starts after the previous one finishes. Use **Hang up** to advance or **Stop all** to cancel. No shop receives a phone call in this mode.
-6. Choose **Share on WhatsApp** for a matching quote. Review the comparison, translate it or create and download a Sarvam Bulbul voiceover. WhatsApp opens with the text for you to review. Expand a completed shop and choose **Translate quote & summary** to read the offer in your chosen Indian language. Review the transcript, final price, bill and warranty details. Quotes outside the limits or with unconfirmed specifications stay out of the best-price comparison. The buyer decides whether to order. The app does not pay or book purchases.
+6. Choose **Share on WhatsApp** for a matching quote. Review the comparison, translate it or create and download a Sarvam Bulbul voiceover. On supported devices, **Share audio** opens the system share sheet for WhatsApp. For a catalogue voiceover, enter a verified script in the catalogue field in the selected language. WhatsApp opens with the text for you to review. Expand a completed shop and choose **Translate quote & summary** to read the offer in your chosen Indian language. Review the transcript, final price, bill and warranty details. Quotes outside the limits or with unconfirmed specifications stay out of the best-price comparison. The buyer decides whether to order. The app does not pay or book purchases.
 
 A shop returning a recent call can continue the conversation. Other incoming callers hear a short message.
 
-![Two sample shops selected for practice](docs/shops.png)
 
 When a shop quotes several variants together, the caller pauses bidding to keep each price with the right item. A disputed amount is excluded from the result unless the shop confirms it again. Check the transcript for the alternatives.
 
@@ -48,11 +51,10 @@ For example, with no tighter limit, if one seller quotes ₹294 and the next ask
 
 The caller asks for a clear quote before bidding. It keeps sizes separate, respects a fixed price and uses an earlier matching offer only once. For background, see [Harvard’s advice on reciprocal concessions](https://www.pon.harvard.edu/daily/four-strategies-for-making-concessions/), the [Stanford CraigslistBargain example](https://github.com/stanfordnlp/cocoa/blob/master/craigslistbargain/README.md) and [the paper on separating strategy from dialogue](https://aclanthology.org/D18-1256/).
 
-![Comparing an earlier quote with a second seller in browser practice](docs/practice.png)
 
 When a store or category link has no identifiable item, type the product name or paste a direct product page. Changing the product clears the previous shop list, item notes and price limits. The practice dialog shows the new name before the microphone starts.
 
-## Languages
+### Languages
 
 The call menu supports 11 languages: Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu. Calls can use the local language, Hindi, English and a language selected by the buyer. The caller can switch within the available set. Dictation uses the chosen language or the browser language when Local language is selected.
 
@@ -62,7 +64,7 @@ The call menu supports 11 languages: Bengali, English, Gujarati, Hindi, Kannada,
 | --- | --- | --- |
 | Token Factory · Qwen 3.8 27B | Suggests an editable product name from a photo or screenshot. | [Product photo route](server/index.js) |
 | Document AI | Reads product, price, GST and warranty from a buyer-selected PDF or image for manual comparison. | [Document extraction](server/document.js) |
-| Bulbul v3 | Creates a requested quote voiceover through the text-to-speech API. | [Narration route](server/index.js) |
+| Content Studio voiceover · Bulbul v3 | Converts a quote script to speech through Sarvam text-to-speech. Chosen for a downloadable local-language audio summary. | [Narration route](server/index.js) |
 | Mayura | Translates each shop’s English quote and conversation summary on request. | [Translation route](server/index.js) |
 | Sarvam Dictate | Turns a microphone clip into editable purchase requirements. | [Dictate route](server/index.js) |
 | Bulbul v3 in Odia | Speaks Odia replies in browser voice practice. | [Voice output](server/voice/tts.js) |
@@ -72,7 +74,11 @@ The call menu supports 11 languages: Bengali, English, Gujarati, Hindi, Kannada,
 | Sarvam Prism | Classifies shops, checks pauses and detects automated phone systems. | [Shop search](server/hunt.js), [turns](server/voice/turns.js), [call screening](server/voice/who.js), [API client](server/sarvam.js) |
 | Bulbul v4 Flash and v3 | Streams speech using the default voice configuration. | [Speech synthesis](server/voice/tts.js) |
 
-## Setup
+## Architecture
+
+The browser submits a search to the Node server. The server looks up shops and uses Sarvam for speech and conversation. It stores the transcript and extracted quote for review. The server keeps API keys in its environment.
+
+## Run locally
 
 Install Git, Node.js 22 or newer, npm and Google Chrome. Run these commands in a terminal.
 
@@ -86,6 +92,8 @@ npm start
 ```
 
 Open `http://localhost:8787`. The form loads without credentials. Leave the terminal running. Use Ctrl+C to stop the server. For voice practice, set `SARVAM_API_KEY` in `.env`, restart the server and allow microphone access. Set `CHROME_PATH` if the shop search cannot find Chrome. For the optional Google Places search provider, see `STORE_SOURCE` and `GOOGLE_PLACES_KEY` in `.env.example`.
+
+## Tests
 
 Run `npm test` from the project directory. The tests use stand-ins for voice and phone services. Run `npm run check:secrets` before pushing.
 
@@ -111,7 +119,7 @@ See [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the
 
 [Server setup](deploy/setup.sh) installs the app on Ubuntu. The [updater](deploy/update.sh) checks main every minute. It tests a candidate before switching versions and waits while a call or search is active.
 
-## Responsible calling
+## Limits and good calling
 
 - Default outgoing shop hours are 10:30 am to 8:30 pm IST. A shop gets at most two outbound calls in a rolling 24-hour period. A verified request to stop calling blocks that number.
 - The default allowance is 20 calls per 24 hours across the site, API and MCP, including callbacks. Up to three shops can be queued or ringing. The default number of simultaneous phone calls is one on Vobiz and two on VoiceLink.
@@ -119,7 +127,7 @@ See [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the
 - The caller identifies itself as an AI assistant when asked. It must use actual competing quotes and ask again if a price is unclear. Check the transcript before relying on a quote.
 - Calls with shops and visitors' browser conversations are never recorded. Only tests the team starts, in the browser with a code or on their own phones, are recorded, in [recording.js](server/recording.js). Search details and transcripts are stored on the server, and the team reads them to improve the caller. An hourly cleanup removes all of it after seven days. Avoid entering payment details or personal contact information in the notes.
 
-## Current status
+### Current status
 
 Browser comparisons run one shop at a time. Voice practice uses the microphone and one practice session per shop. Text practice uses typed prices and a rule-based buyer.
 

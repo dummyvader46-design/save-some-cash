@@ -554,6 +554,13 @@ function offerCard(item, offers, best, practice) {
   }
   const copy = el('p', '', rows.join('\n'));
   copy.style.whiteSpace = 'pre-line';
+  const catalogueLabel = el('label', '', 'Shopkeeper catalogue script');
+  const catalogue = el('textarea');
+  catalogue.rows = 3;
+  catalogue.maxLength = 1500;
+  catalogue.placeholder = 'Optional. Enter a catalogue message using details you have verified.';
+  catalogue.setAttribute('aria-label', 'Shopkeeper catalogue script');
+  catalogueLabel.append(catalogue);
   const speak = el('button', 'try', 'Create voiceover');
   speak.type = 'button';
   const audio = el('div');
@@ -589,9 +596,10 @@ function offerCard(item, offers, best, practice) {
   };
   language.onchange();
   speak.onclick = () => busy(speak, 'Creating audio…', async () => {
-    const lang = language.value, script = copy.textContent;
+    const lang = language.value, script = catalogue.value.trim() || copy.textContent;
+    const catalogueSnapshot = catalogue.value;
     const result = await api('/api/narrate', {lang, script});
-    if (language.value !== lang || copy.textContent !== script) return;
+    if (language.value !== lang || catalogue.value !== catalogueSnapshot || (!catalogueSnapshot.trim() && copy.textContent !== script)) return;
     recordStep('Bulbul', 'Quote audio ready', lang, result.ms);
     const player = el('audio');
     player.controls = true;
@@ -599,9 +607,18 @@ function offerCard(item, offers, best, practice) {
     const download = el('a', 'link', 'Download voiceover');
     download.href = player.src;
     download.download = 'shop-quote-' + lang + '.wav';
-    audio.replaceChildren(el('p', '', 'Sarvam Bulbul voiceover · ' + lang + ' · ' + result.ms + ' ms'), player, download);
+    const shareAudio = el('button', 'link', 'Share audio');
+    shareAudio.type = 'button';
+    const bytes = Uint8Array.from(atob(result.audio), character => character.charCodeAt(0));
+    const file = new File([bytes], download.download, { type: 'audio/wav' });
+    shareAudio.hidden = !navigator.canShare?.({ files: [file] });
+    shareAudio.onclick = async () => {
+      try { await navigator.share({ files: [file], title: 'Shop quote voiceover' }); }
+      catch (error) { if (error.name !== 'AbortError') fail(new Error('Sharing failed. Download the audio and attach it in WhatsApp.')); }
+    };
+    audio.replaceChildren(el('p', '', 'Sarvam Content Studio voiceover · Bulbul · ' + lang + ' · ' + result.ms + ' ms'), player, download, shareAudio);
   });
-  card.append(copy, language, localise, speak, audio, share);
+  card.append(copy, language, localise, catalogueLabel, speak, audio, share);
   return card;
 }
 

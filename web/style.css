@@ -340,3 +340,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 .evidence{background:#f3f7f2;padding:10px 14px;border-radius:10px;margin:8px 0;max-height:245px;overflow:auto;overflow-wrap:anywhere}
 .evidence summary{cursor:pointer;font-weight:700;color:var(--green)}
 .evidence p{font-size:14px;line-height:1.5}
+
+.quote-tools textarea{display:block;width:100%;min-height:72px;margin:8px 0;padding:10px;border:1px solid #b9c6ba;border-radius:10px;font:inherit;resize:vertical}
+.quote-tools audio{display:block;max-width:100%;margin:8px 0}
+.quote-tools audio~a,.quote-tools audio~button{margin-right:12px}
