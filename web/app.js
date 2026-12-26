@@ -1,6 +1,14 @@
 import { nextOffer } from './offer.js';
 import { purchase } from './purchase.js';
 const $ = id => document.getElementById(id);
+function recordStep(service, result, lang, ms) {
+  const time = new Date().toLocaleTimeString('en-IN');
+  $('recentStep').textContent = service + ' · ' + result;
+  $('steps').prepend(el('li', '', [time, service, lang, result, Number.isFinite(ms) ? ms + ' ms' : ''].filter(Boolean).join(' · ')));
+  if ($('steps').children.length > 120) $('steps').lastChild.remove();
+  $('activity').hidden = false;
+}
+document.addEventListener('dictated', event => recordStep('Sarvam Dictate', 'Requirements entered', event.detail.lang, event.detail.ms));
 const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
 let status = {}, product = null, hunt = null, open = null, events = null, page = 0;
@@ -212,6 +220,7 @@ $('productFile').onchange = async () => {
     if (file !== $('productFile').files[0] || version !== revision) return;
     $('input').value = data.name;
     $('input').dispatchEvent(new Event('input', { bubbles: true }));
+    recordStep('Token Factory · Qwen', 'Product identified', 'en-IN', data.ms);
     target.textContent = 'Token Factory · Qwen · ' + data.ms + ' ms · Check the product and size before searching.';
   } catch {
     if (version === revision && file === $('productFile').files[0]) target.textContent = 'Photo unavailable. Type the product name.';
@@ -240,6 +249,7 @@ $('extractBill').onclick = () => busy($('extractBill'), 'Reading…', async () =
     if (!res.ok) throw new Error();
     const { values, ms } = await res.json();
     if (version !== documentVersion) return;
+    recordStep('Document AI', 'Read ' + Object.keys(values).join(', '), '', ms);
     $('billstatus').textContent = 'Document AI · ' + ms + ' ms · ' +
       ['Product','Price','GST','Warranty'].map(k => k + ': ' + (values[k.toLowerCase()] || 'Unknown')).join(' · ');
   } catch {
@@ -248,6 +258,8 @@ $('extractBill').onclick = () => busy($('extractBill'), 'Reading…', async () =
 });
 
 function invalidateProduct() {
+  $('steps').replaceChildren();
+  $('activity').hidden = true;
   clearBill();
   $('billfile').value = '';
   const current = $('input').value.trim();
@@ -551,7 +563,12 @@ function offerCard(item, offers, best, practice) {
   localise.type = 'button';
   localise.onclick = () => busy(localise, 'Translating…', async () => {
     const lang = language.value;
-    const script = lang === 'en-IN' ? rows.join('\n') : (await api('/api/translate', {summary:rows.join('\n'), lang})).text;
+    let script = rows.join('\n');
+    if (lang !== 'en-IN') {
+      const translation = await api('/api/translate', {summary:script, lang});
+      recordStep('Mayura', 'Catalogue translated', lang, translation.ms);
+      script = translation.text;
+    }
     if (lang !== language.value) return;
     copy.textContent = script;
     share.href = 'https://wa.me/?text=' + encodeURIComponent(script);
@@ -569,6 +586,7 @@ function offerCard(item, offers, best, practice) {
     const lang = language.value, script = copy.textContent;
     const result = await api('/api/narrate', {lang, script});
     if (language.value !== lang || copy.textContent !== script) return;
+    recordStep('Bulbul', 'Quote audio ready', lang, result.ms);
     const player = el('audio');
     player.controls = true;
     player.src = 'data:audio/wav;base64,' + result.audio;
@@ -590,6 +608,9 @@ function quoteTools(shop) {
   translate.type = 'button';
   const output = el('p');
   output.setAttribute('aria-live', 'polite');
+  const trace = shop.extraction;
+  const origin = trace ? trace.model + ' · ' + trace.ms + ' ms' + (trace.recovered ? ' · Price recovered from transcript' : ' · Price checked against transcript') : shop.origin || 'Shop transcript · extraction method unavailable';
+  panel.append(el('small', '', origin + ' · Review the transcript for price, stock and warranty.'));
   const price = shop.result.final_price;
   const summary = (price ? 'Shop quote: ' + price + ' rupees. ' : 'No confirmed price. ') + detail(shop);
   panel.append(el('p', '', summary), language, translate, output);
@@ -600,6 +621,7 @@ function quoteTools(shop) {
     output.textContent = 'Translating…';
     try {
       const result = await api('/api/translate', { summary: summary.slice(0, 1000), lang });
+      recordStep('Mayura', 'Translated ' + shop.name, lang, result.ms);
       output.textContent = result.text + ' · Mayura · ' + lang + ' · ' + result.ms + ' ms';
     } catch (e) { output.textContent = e.message; }
     finally { translate.disabled = language.disabled = false; }
@@ -684,6 +706,7 @@ async function talk(shopId = "", round = null) {
       mic.getTracks().forEach(t => t.stop());
     }
     if (m.type === 'clear') { playing.forEach(s => s.stop()); playing.clear(); at = 0; }
+    if (m.type === 'activity') recordStep(m.service, m.result, m.lang, m.ms);
     if (m.type === 'latency') $('micnote').textContent = `Answered in ${(m.ms / 1000).toFixed(1)} s`;
   };
   $('mic').hidden = false;
@@ -910,7 +933,9 @@ function completeShop(r, result) {
   const lines = r.voice ? hunt.shops.find(s => s.id === (shop.id ? 'you-' + shop.id : 'you'))?.lines || [] : r.lines;
   const price = result.final_price;
   const matched = price > 0 && result.in_stock === 'yes' && (!r.limits.notes || result.matches === true);
-  r.history.push({ name: shop.name, lines, result, lang: hunt.lang, price: matched ? price : null });
+  const source = hunt.shops.find(s => s.id === (shop.id ? 'you-' + shop.id : 'you'));
+  if (source?.extraction) recordStep(source.extraction.model, 'Read quote for ' + shop.name, source.lang, source.extraction.ms);
+  r.history.push({ name: shop.name, lines, result, extraction: source?.extraction, origin: r.voice ? 'Browser voice transcript' : 'Typed practice quote', lang: source?.lang || hunt.lang, price: matched ? price : null });
   if (matched && (!r.best || price < r.best.price)) r.best = { name: shop.name, price };
   $('quoteForm').hidden = true;
   $('disconnect').disabled = true;

@@ -20,7 +20,7 @@ const WEB = path.join(ROOT, 'web');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const HEADERS = {
   'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000', 'cross-origin-opener-policy': 'same-origin', 'referrer-policy': 'strict-origin-when-cross-origin', 'permissions-policy': 'microphone=(self), geolocation=(self)',
-  'content-security-policy': "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; worker-src 'self' blob:; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'self'; media-src 'self' data:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; worker-src 'self' blob:; frame-ancestors 'none'",
 };
 // behind our own reverse proxy the visitor is the last address it added; a visitor can't fake that one
 const ip = req => String(req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
@@ -328,6 +328,7 @@ server.on('upgrade', (req, socket, head) => {
         say({ type: 'settled', result });
         setTimeout(() => ws.close(), 1500).unref();
       }, selected, queued ? roundId : null);
+      call.on('activity', data => say({ type: 'activity', ...data }));
       call.on('latency', ms => say({ type: 'latency', ms }));
       ws.on('message', (d, binary) => {
         if (binary) call.hear(d);

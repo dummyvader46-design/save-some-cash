@@ -44,6 +44,7 @@ mic.onclick = async () => {
         if (combined.length > notes.maxLength) throw new Error();
         notes.value = combined;
         notes.dispatchEvent(new Event('input', { bubbles: true }));
+        document.dispatchEvent(new CustomEvent('dictated', {detail:{lang:result.lang, ms:result.ms}}));
         message.textContent = 'Sarvam Dictate · ' + result.lang + ' · ' + result.ms + ' ms · Review the text and prices.';
       } catch {
         message.textContent = 'Dictation failed. Type your requirements within 600 characters.';

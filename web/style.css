@@ -316,3 +316,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 #demoFeedback{font-size:14px;color:var(--soft);margin-left:10px}
 #form[hidden],#bill[hidden],#demoRow[hidden]{display:none}
 @media(max-width:620px){.shopping-modes button{width:100%;font-size:14px}#demoFeedback:not(:empty){display:block;margin:6px 0}}
+
+#activity{margin:14px 0;font-size:15px;line-height:1.6}
+#steps{max-height:230px;overflow:auto;padding-left:23px;overflow-wrap:anywhere}
+#steps li{padding:5px 0;border-bottom:1px solid var(--line)}
+#steps li::marker{color:var(--green)}

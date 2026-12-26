@@ -5,7 +5,7 @@
 import { EventEmitter } from 'node:events';
 import { config, log } from '../config.js';
 import { LANGS, line, handover } from '../languages.js';
-import { reply } from '../sarvam.js';
+import { reply, decide } from '../sarvam.js';
 import { denied, quoteContext } from '../quotes.js';
 import { prices, unclearPrice } from '../money.js';
 import { systemPrompt, turnNote, honest } from '../bargain.js';
@@ -113,6 +113,7 @@ export class Call extends EventEmitter {
     else this.watchSilence();
   }
   onFinal({ text, lang, sure }) {
+    if (text?.trim()) this.emit('activity', { service: config.sttModel, result: 'Speech transcribed', lang: lang || this.lang });
     clearTimeout(this.noise);
     if (this.over) return;
     if (!text) return this.afterSound();
@@ -269,7 +270,13 @@ export class Call extends EventEmitter {
     const d = (this.draft = { stop: new AbortController(), sentences: [], open: false, turn });
     this.write(d);
     const ours = this.lines.findLast(l => l.who === 'us')?.text || '';
-    const v = await judge(ours, this.heard, undefined, this.checks++ < 4);
+    const checkedAt = Date.now();
+    const inspect = async (...args) => {
+      const decision = await decide(...args);
+      this.emit('activity', { service: config.judgeModel, result: decision ? 'Pause assessed' : 'Used local pause rules', lang: this.lang, ms: Date.now() - checkedAt });
+      return decision;
+    };
+    const v = await judge(ours, this.heard, inspect, this.checks++ < 4);
     if (this.draft !== d) return;
     // A frustrated customer correcting the product is still the same human.
     const continuing = this.lines.some(l => l.who === 'us' && !l.aside && l.text && l.text !== this.facts.greeting) &&
@@ -320,8 +327,17 @@ export class Call extends EventEmitter {
       if (!honest(t, this.facts, this.quotes)) return log('not spoken, price is not real:', t);
       const s = { text: t, parts: [], done: false };
       d.sentences.push(s);
+      const voiceStart = Date.now();
+      const language = this.lang;
       this.voice
-        .say(t, this.lang, b => (s.parts.push(b), this.deliver(d)), d.stop.signal)
+        .say(t, language, b => {
+          if (!s.parts.length) this.emit('activity', {
+            service: config.tts === 'google' ? 'Google TTS' : config.streamVoice && language !== 'od-IN' ? config.streamVoice : 'Bulbul',
+            result: 'First audio received', lang: language, ms: Date.now() - voiceStart
+          });
+          s.parts.push(b);
+          this.deliver(d);
+        }, d.stop.signal)
         .catch(e => log('voice:', e.message))
         .finally(() => ((s.done = true), this.deliver(d)));
     };
@@ -343,7 +359,13 @@ export class Call extends EventEmitter {
         d.written = true;
         return this.deliver(d);
       }
+      const requested = Date.now();
+      let firstToken = true;
       for await (const t of reply(m, d.stop.signal)) {
+        if (firstToken && t) {
+          firstToken = false;
+          this.emit('activity', { service: config.replyModel, result: 'First reply text received', lang: this.lang, ms: Date.now() - requested });
+        }
         buf += t;
         for (let x; (x = buf.match(SENTENCE)); buf = buf.slice(x[0].length)) {
           if (/\[END\]?/i.test(x[0])) d.end = true;

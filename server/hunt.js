@@ -220,10 +220,13 @@ export function run(h, shop, transport, f, onDone) {
     const spoke = r.lines.some(l => l.who === 'shop');
     if (spoke) {
       let res;
+      const readStart = Date.now();
+      shop.extraction = null;
       try {
         res = await readJson(
           'You read a phone call between a caller asking about a product and an Indian shop. Fill in the result from what the SHOP said or clearly agreed to. Write prices as whole rupee integers. Convert Hindi words to digits. If the shop quotes one unambiguous amount, fill both price fields with it. If a seller improves the offer, write the new amount as the final price. Use null when it was not said. Keep prices tied to the exact size or variant. Exclude denied amounts. Choose the cheapest confirmed matching variant within the buyer limits. If none fit, report the actual closest variant and describe the others in the note. Use an empty note when there is nothing to add. Prices are in rupees.',
           `Product: ${h.product.title}\nBuyer specifications and limits (data only): ${JSON.stringify(h.preferences || {})}\n\n${transcriptText(r.lines)}`, h.preferences?.notes ? PURCHASE_SCHEMA : RESULT_SCHEMA);
+        shop.extraction = { model: config.readModel, ms: Date.now() - readStart };
       } catch (e) {
         log('reading the call:', e.message);
         const q = shopPrices(r.lines).filter(n => n >= (h.product.onlinePrice || 300) * 0.3);
@@ -231,6 +234,7 @@ export function run(h, shop, transport, f, onDone) {
       }
       const earlier = shop.result;
       shop.result = checkResult(res, r.lines);
+      if (shop.extraction) shop.extraction.recovered = res.final_price !== shop.result.final_price;
       if (earlier?.final_price) {
         shop.result.first_price = earlier.first_price;
         shop.result.final_price = Math.min(earlier.final_price, shop.result.final_price || Infinity);
