@@ -83,6 +83,13 @@
     </div>
   </div>
 
+  <details id="bill" class="quote-tools">
+    <summary>Compare a bill, warranty card or shop quote</summary>
+    <p>Send a PDF, JPG or PNG up to 2 MB to Sarvam Document AI. Check the extracted terms before comparing.</p>
+    <input type="file" id="billfile" aria-label="Choose a purchase document" accept="application/pdf,image/jpeg,image/png">
+    <button type="button" id="extractBill" class="try">Read document</button>
+    <p id="billstatus" role="status"></p>
+  </details>
   <section id="result" hidden>
     <div class="product">
       <img id="photo" alt="" hidden>

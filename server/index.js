@@ -1,3 +1,4 @@
+import { readDocument } from './document.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -96,6 +97,14 @@ const routes = {
     const at = inIndia(b.at) ? { label: area, lat: b.at.lat, lng: b.at.lng, state: String(b.at.state || '') } : null; // picked from the list or the map
     ceiling(req, 'search', config.dailySearches);
     return mark(req, await createHunt({ preferences: preferences(b.preferences), product, area, at, radiusKm: b.radiusKm, lang: b.lang }));
+  },
+  'POST /api/document': async req => {
+    limit(req, 'document', 4);
+    ceiling(req, 'document', 40);
+    const bytes = Buffer.from(await text(req, 2800000), 'base64');
+    if (!config.sarvamKey || bytes.length > 2000000) throw new Error('Document unavailable. Check the file size.');
+    try { return await readDocument(bytes); }
+    catch { throw new Error('Could not extract the document. Try a clear single-page bill or quote.'); }
   },
   'POST /api/translate': async req => {
     limit(req, 'translate', 30);

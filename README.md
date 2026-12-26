@@ -49,6 +49,7 @@ The call menu supports 10 languages: Bengali, English, Gujarati, Hindi, Kannada,
 
 | Product | Use | Code |
 | --- | --- | --- |
+| Document AI | Reads product, price, GST and warranty from a buyer-selected PDF or image for manual comparison. | [Document extraction](server/document.js) |
 | Mayura | Translates each shop’s English quote and conversation summary on request. | [Translation route](server/index.js) |
 | Sarvam Dictate | Turns a microphone clip into editable purchase requirements. | [Dictate route](server/index.js) |
 | Saaras v4 | Transcribes the shopkeeper's speech in real time using Roman letters. | [Speech recognition](server/voice/stt.js) |

@@ -192,7 +192,38 @@ $('onmap').onclick = () => {
 $('radius').onchange = () => map && spot && drawSpot(true);
 
 let loadedInput = '', revision = 0, purchaseFor = '';
+let documentVersion = 0;
+function clearBill() {
+  documentVersion++;
+  $('billstatus').textContent = '';
+}
+$('billfile').onchange = clearBill;
+$('extractBill').onclick = () => busy($('extractBill'), 'Reading…', async () => {
+  const file = $('billfile').files[0];
+  clearBill();
+  const version = documentVersion;
+  if (!file || file.size > 2000000) return $('billstatus').textContent = 'Choose a document up to 2 MB.';
+  try {
+    const encoded = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const res = await fetch('/api/document', { method: 'POST', body: encoded });
+    if (!res.ok) throw new Error();
+    const { values, ms } = await res.json();
+    if (version !== documentVersion) return;
+    $('billstatus').textContent = 'Document AI · ' + ms + ' ms · ' +
+      ['Product','Price','GST','Warranty'].map(k => k + ': ' + (values[k.toLowerCase()] || 'Unknown')).join(' · ');
+  } catch {
+    if (version === documentVersion) $('billstatus').textContent = 'Could not read this document. Try a clear single page.';
+  }
+});
+
 function invalidateProduct() {
+  clearBill();
+  $('billfile').value = '';
   const current = $('input').value.trim();
   if (current === purchaseFor && purchaseFor) return;
   fail();
