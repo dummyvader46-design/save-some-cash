@@ -172,7 +172,7 @@ function drawShops(h) {
     const style = win ? ' win' : live ? ' busy' : s.phone && s.fits !== false ? '' : ' off';
     const marker = L.marker(markerPosition(s), {
       icon: dot('pin numbered' + style + (s.id === open ? ' open' : ''), 28, i + 1),
-      title: s.name, alt: s.name, zIndexOffset: s.id === open ? 1500 : win || live ? 500 : 0,
+      alt: s.name, zIndexOffset: s.id === open ? 1500 : win || live ? 500 : 0,
     });
     marker.bindTooltip(label, { direction: 'top', offset: [0, -14], permanent: s.id === open || shops.length === 1 });
     marker.on('click', () => {

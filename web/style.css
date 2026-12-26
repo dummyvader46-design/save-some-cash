@@ -228,7 +228,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 .pin.numbered{border-width:2px;text-shadow:0 1px 2px #0005}
 .pin.numbered.off{background:#50665a}
 .shopnumber{background:var(--green);width:23px;height:23px;border-radius:50%;margin-right:8px;vertical-align:middle}
-.mapshop{max-width:185px;white-space:normal;overflow-wrap:anywhere;font:500 14px/1.35 'DM Sans',sans-serif;color:var(--ink)}
+.mapshop{width:max-content;max-width:min(210px,55vw);white-space:normal;overflow-wrap:break-word;font:500 14px/1.35 'DM Sans',sans-serif;color:var(--ink)}
 .market .brief{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr))}
 .voicebox{position:relative}
 .market .voicebox #notes{padding-right:50px;min-height:90px}

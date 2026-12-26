@@ -140,12 +140,14 @@ test('tests never see the real settings: with a .env here, they could ring real 
   const { config } = await import('../server/config.js');
   assert.deepEqual([config.vobiz.id, config.vobiz.token, config.voicelink.token, config.testPhone, config.testers.length], ['', '', '', '', 0]);
 });
-test('a recording: each side in its own ear, in time, and nothing we were cut off before saying', async () => {
+test('a recording: each side in its own ear, in time, and nothing we were cut off before saying', async context => {
   const { tape, TAPES } = await import('../server/recording.js');
+  let elapsed = 0;
+  context.mock.method(Date, 'now', () => 1700000000000 + elapsed);
   const played = [], t = tape('abcdefghijkl', 'you', { play: b => played.push(b.length), clear: () => played.push('clear'), hangup() {} });
   t.transport.play(Buffer.alloc(8000, 0x10)); // a second of ours, sent at once
   t.transport.play(Buffer.alloc(8000, 0x10));
-  await new Promise(r => setTimeout(r, 200));
+  elapsed = 200;
   t.heard(Buffer.alloc(800, 0x20)); // 100 ms of theirs, just now
   t.transport.clear(); // they spoke over us
   await t.save();
