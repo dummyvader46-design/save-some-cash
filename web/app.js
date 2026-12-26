@@ -596,7 +596,10 @@ function offerCard(item, offers, best, practice) {
     const player = el('audio');
     player.controls = true;
     player.src = 'data:audio/wav;base64,' + result.audio;
-    audio.replaceChildren(el('p', '', 'Bulbul · ' + lang + ' · ' + result.ms + ' ms'), player);
+    const download = el('a', 'link', 'Download voiceover');
+    download.href = player.src;
+    download.download = 'shop-quote-' + lang + '.wav';
+    audio.replaceChildren(el('p', '', 'Sarvam Bulbul voiceover · ' + lang + ' · ' + result.ms + ' ms'), player, download);
   });
   card.append(copy, language, localise, speak, audio, share);
   return card;
