@@ -196,6 +196,7 @@ function invalidateProduct() {
   const current = $('input').value.trim();
   if (current === purchaseFor && purchaseFor) return;
   fail();
+  resetMaximum();
   ++revision;
   if (purchaseFor || hunt || product) {
     for (const field of ['notes', 'budget-max', 'budget-below']) $(field).value = '';
@@ -219,6 +220,21 @@ function invalidateProduct() {
 }
 $('input').addEventListener('input', invalidateProduct);
 
+function resetMaximum() {
+  $('budget-mode').replaceChildren(new Option('Custom', 'custom'));
+  $('budget-max').hidden = false;
+  $('budget-max').value = '';
+}
+function applyMaximum() {
+  const useListing = $('budget-mode').value === 'amazon';
+  $('budget-max').hidden = useListing;
+  $('budget-max').value = useListing ? String(product.affiliatePrice) : '';
+}
+$('budget-mode').onchange = applyMaximum;
+$('input').addEventListener('change', () => {
+  if (/^https?:.*[?&]tag=/i.test($('input').value.trim())) readProduct().catch(() => {});
+});
+
 async function readProduct() {
   const v = $('input').value.trim();
   if (!v) { $('input').focus(); throw new Error('Tell us what you want to buy first.'); }
@@ -236,6 +252,16 @@ async function readProduct() {
   if (stamp !== revision || $('input').value.trim() !== v) throw new Error('Product changed. Please try again with the current item.');
   purchaseFor = loadedInput = v;
   product = item;
+  if (!item.affiliatePrice && $('budget-mode').value === 'amazon') resetMaximum();
+  if (item.affiliatePrice) {
+    const useDefault = $('budget-mode').value === 'amazon' || (!$('budget-max').value && $('budget-mode').options.length === 1);
+    const mode = $('budget-mode');
+    mode.replaceChildren(new Option('Use Amazon price · ' + inr(item.affiliatePrice), 'amazon'), new Option('Custom', 'custom'));
+    if (useDefault) {
+      mode.value = 'amazon';
+      applyMaximum();
+    }
+  }
   $('name').value = product.name;
   $('name').title = product.title;
   $('photo').hidden = !product.image;
@@ -763,7 +789,7 @@ function fillSparx() {
   drawLangs();
   $('dictation').textContent = '';
   $('notes').value = 'Blue men’s flip-flops only. Any UK size from 8 to 12 works. Ask if they can deliver today. If delivery is unavailable, tell them that I or a friend will pick up the pair.';
-  $('budget-max').value = '304';
+  resetMaximum();
   $('budget-below').value = '280';
 }
 

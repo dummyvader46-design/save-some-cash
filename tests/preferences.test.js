@@ -33,3 +33,8 @@ test('only confirmed matching stock below the threshold earns an alert', () => {
   assert.ok(qualifies(undefined, { final_price: 290, in_stock: 'yes' }));
   assert.match(systemPrompt({ product: 'Slippers', preferences: p }, 'hi-IN'), /UK 8–12/);
 });
+
+test('the purchase target must be strictly below a specified ceiling', () => {
+  for (const below of [300, 301]) assert.throws(() => preferences({max:300, below}), /lower/);
+  assert.equal(preferences({max:300, below:299}).below, 299);
+});

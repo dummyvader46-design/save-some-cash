@@ -132,5 +132,11 @@ export async function lookUpProduct(input) {
   }
   // A consent or error redirect may lose an otherwise useful item slug.
   if (!/\/(?:dp|p|gp\/product|gp\/aw\/d)\//i.test(url.pathname) && /\/(?:dp|p)\//i.test(original.pathname)) return resolveListing(original);
-  return resolveListing(url, page);
+  const item = resolveListing(url, page);
+  const tag = original.searchParams.get('tag') || url.searchParams.get('tag');
+  if (item.source === 'Amazon' && /(^|\.)amazon\.(in|com)$/i.test(url.hostname) &&
+      /^[a-z0-9_-]+-\d{2}$/i.test(tag || '') && item.onlinePrice > 0) {
+    item.affiliatePrice = Math.floor(item.onlinePrice);
+  }
+  return item;
 }

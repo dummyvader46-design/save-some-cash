@@ -8,6 +8,7 @@ export function preferences(input = {}) {
     if (!['number', 'string'].includes(typeof value) || !/^\d{1,7}$/.test(String(value)) || +value < 1) throw new Error('Enter positive whole rupees up to ₹99,99,999.');
     result[key] = +value;
   }
+  if (result.max && result.below >= result.max) throw new Error('Buy when offered below must be lower than the maximum price.');
   if (result.min > result.max) throw new Error('Minimum price cannot exceed maximum price.');
   if (result.below <= result.min) throw new Error('The alert price must be above the minimum.');
   return result;

@@ -63,9 +63,11 @@
           </div>
           <small id="dictation" role="status"></small>
         </div>
-        <label>Maximum (₹)<input id="budget-max" type="number" min="1" max="9999999" placeholder="No limit"></label>
-        <label>Stop bargaining below (₹)<input id="budget-below" type="number" min="2" max="9999999" placeholder="e.g. 290"></label>
-        <small>As soon as a matching offer falls below this amount, we’ll confirm the price and stop negotiating. You decide whether to buy.</small>
+        <div><label for="budget-mode">Maximum price (₹)</label>
+          <select id="budget-mode"><option value="custom">Custom</option></select>
+          <input id="budget-max" aria-label="Custom maximum price in rupees" type="number" min="1" max="9999999" placeholder="Enter amount" style="margin-top:6px"></div>
+        <label>Buy when offered below (₹)<input id="budget-below" type="number" min="2" max="9999999" placeholder="e.g. 290"></label>
+        <small>Enter an amount lower than your maximum. We’ll confirm a matching offer below it and stop bargaining. You decide whether to buy.</small>
       </div>
       <div class="decide">
         <button class="main" id="find">Find shops</button>
