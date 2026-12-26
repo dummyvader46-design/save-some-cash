@@ -20,7 +20,7 @@ Expand **Activity** to see events received in this tab. Timings are measured at 
 
 When a shop lowers its quote for one item, the next shop can hear that revised price. A size question from the buyer alone does not create separate offers.
 
-1. Paste a listing or type a product. Check the name and online price if available.
+1. Enter a product, paste a listing or upload a photo next to the product field. Check the name and online price if available.
 2. Enter an area or pincode, use your location or pick a spot on the map. Choose 2, 5 or 10 km and a call language. Browser practice only needs a product.
 3. Type or **Dictate** what matters. You have 600 characters. For example, “Any UK size from 8 to 12 works” or “Ask about both automatic and semi-automatic machines.” Stop dictation and edit the text before searching. Sarvam Dictate sends up to 25 seconds of audio to Sarvam. Choose the call language first. The default for dictation is Hindi. Type if voice input fails.
 4. An Amazon or Flipkart product link with a fetched price defaults to the listed price. Choose **Custom** to enter your own maximum. If the price cannot be fetched, enter a custom amount. Set **Buy when offered below** lower than the maximum if you enter both. Once a matching quote is strictly below that price and within budget, the caller confirms it and stops negotiating. You decide whether to buy.
