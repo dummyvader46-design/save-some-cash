@@ -402,8 +402,11 @@ export class Call extends EventEmitter {
           clearTimeout(this.filler);
           this.playing = [];
           d.line = this.push('us', '');
-          if (this.endAt) this.latency.push(Date.now() - this.endAt);
-          this.emit('latency', this.latency.at(-1));
+          if (this.endAt) {
+            const elapsed = Date.now() - this.endAt;
+            this.latency.push(elapsed);
+            this.emit('latency', elapsed);
+          }
         }
         if (!s.shown) {
           s.shown = this.playing[this.playing.push({ text: s.text, from: 0, to: 0 }) - 1];

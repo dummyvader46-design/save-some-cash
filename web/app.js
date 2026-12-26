@@ -615,6 +615,17 @@ function quoteTools(shop) {
   const output = el('p');
   output.setAttribute('aria-live', 'polite');
   const trace = shop.extraction;
+  const evidence = el('details', 'evidence');
+  evidence.append(el('summary', '', 'Review call evidence'));
+  evidence.append(el('p', '', [shop.origin || (shop.practice ? 'Browser practice' : shop.test ? 'Test line' : 'Shop call'),
+    shop.lang, shop.quoteSource, Number.isFinite(shop.seconds) ? shop.seconds + ' s' : ''].filter(Boolean).join(' · ')));
+  const replies = (shop.latency || []).filter(Number.isFinite);
+  if (replies.length) evidence.append(el('p', '', 'Time from end of speech to first audio · ' + replies.map(ms => ms + ' ms').join(', ')));
+  for (const row of shop.activity || []) {
+    const clock = new Date(row.at).toLocaleTimeString('en-IN');
+    evidence.append(el('p', '', [clock, row.service, row.lang, row.result, Number.isFinite(row.ms) ? row.ms + ' ms' : ''].filter(Boolean).join(' · ')));
+  }
+  panel.append(evidence);
   const origin = trace ? trace.model + ' · ' + trace.ms + ' ms' + (trace.recovered ? ' · Price recovered from transcript' : ' · Price checked against transcript') : shop.origin || 'Shop transcript · extraction method unavailable';
   panel.append(el('small', '', origin + ' · Review the transcript for price, stock and warranty.'));
   const price = shop.result.final_price;
@@ -957,7 +968,7 @@ function completeShop(r, result) {
   const matched = price > 0 && (!r.limits.max || price <= r.limits.max) && (!r.limits.min || price >= r.limits.min) && result.in_stock === 'yes' && (!r.limits.notes || result.matches === true);
   const source = hunt.shops.find(s => s.id === (shop.id ? 'you-' + shop.id : 'you'));
   if (source?.extraction) recordStep(source.extraction.model, 'Read quote for ' + shop.name, source.lang, source.extraction.ms);
-  r.history.push({ name: shop.name, lines, result, extraction: source?.extraction, origin: r.voice ? 'Browser voice transcript' : 'Typed practice quote', lang: source?.lang || hunt.lang, price: matched ? price : null });
+  r.history.push({ name: shop.name, lines, result, extraction: source?.extraction, activity: source?.activity, latency: source?.latency, seconds: source?.seconds, quoteSource: source?.quoteSource, origin: r.voice ? 'Browser voice transcript' : 'Typed practice quote', lang: source?.lang || hunt.lang, price: matched ? price : null });
   if (matched && (!r.best || price < r.best.price)) r.best = { name: shop.name, price };
   $('quoteForm').hidden = true;
   $('disconnect').disabled = true;

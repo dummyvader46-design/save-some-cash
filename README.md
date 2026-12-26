@@ -14,7 +14,7 @@ Choose **How it works** for a quick walkthrough. The questions below the form ex
 
 Open the homepage with `#sparx` at the end of the address to load the SPARX flip-flop example. The form stays editable. Opening the link does not start a search or a call.
 
-Expand **Activity** to see events received in this tab. Timings are measured at the service request or first response. Completed quotes show the extraction model when available. The transcript lets you check the terms.
+Choose **Review call evidence** in a shop result to see measured speech response times and service events when available. An earlier quote is labelled when it wins over a later price. Typed practice identifies the entered quote. Expand **Activity** to see events received in this tab. Timings are measured at the service request or first response. Completed quotes show the extraction model when available. The transcript lets you check the terms.
 
 ## How it works
 

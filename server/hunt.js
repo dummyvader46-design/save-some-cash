@@ -209,6 +209,11 @@ export function run(h, shop, transport, f, onDone) {
   Object.assign(shop, { at: Date.now(), state: 'talking', lines: [], heardPrice: null, answeredBy: null, ended: null });
   changed(h);
   call.on('line', () => ((shop.lines = call.lines.map(said).filter(l => l.text)), changed(h)));
+  shop.activity = [];
+  call.on('activity', step => {
+    shop.activity.push({ ...step, at: Date.now() });
+    if (shop.activity.length > 120) shop.activity.shift();
+  });
   call.on('quote', n => ((shop.heardPrice = n), changed(h)));
   call.on('offer', n => ((shop.ourOffer = n), changed(h)));
   call.on('auto', kind => ((shop.answeredBy = kind), changed(h)));
@@ -234,10 +239,18 @@ export function run(h, shop, transport, f, onDone) {
       }
       const earlier = shop.result;
       shop.result = checkResult(res, r.lines);
+      shop.quoteSource = shop.extraction ? 'Read from conversation and checked against seller prices' : 'Local price extraction';
+      if (shop.extraction) shop.activity.push({
+        at: Date.now(), service: shop.extraction.model, lang: r.lang, ms: shop.extraction.ms,
+        result: shop.result.final_price ? 'Price checked' : 'No confirmed price'
+      });
       if (shop.extraction) shop.extraction.recovered = res.final_price !== shop.result.final_price;
       if (earlier?.final_price) {
         shop.result.first_price = earlier.first_price;
-        shop.result.final_price = Math.min(earlier.final_price, shop.result.final_price || Infinity);
+        if (!shop.result.final_price || earlier.final_price < shop.result.final_price) {
+          shop.quoteSource = 'Earlier conversation with this shop';
+          shop.result.final_price = earlier.final_price;
+        }
         if (shop.result.in_stock === 'unknown') shop.result.in_stock = earlier.in_stock;
       }
       if (!shop.practice && shop.result.do_not_call && shop.phone && !isTest(shop.by)) ledger.never.push(shop.phone), saveLedger();
