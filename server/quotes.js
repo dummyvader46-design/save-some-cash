@@ -54,7 +54,7 @@ export function firmQuote(lines) {
     const n = amounts[0];
     if (!n || !valid.has(n) || denied(t)) continue;
     if (/[?？]|does that work|karoge|kar doge|bata rahe ho|aapne bola|you said|can you|will you/i.test(t)) continue;
-    if (!/(?:rupees?|rupay|rupae|rupye|rupai|रुप|₹|price|daam|rate|total|final|mein de|me de|में दे|दाम|कीमत|लगेंगे|lagenge|hoga)/iu.test(t)) continue;
+    if (!/(?:rupees?|roobai|rubai|ரூபா|rupay|rupae|rupye|rupai|रुप|₹|price|daam|rate|total|final|mein de|me de|में दे|दाम|कीमत|लगेंगे|lagenge|hoga)/iu.test(t)) continue;
     quotes.push(n);
   }
   if (!quotes.length || valid.size !== new Set(quotes).size) return null;

@@ -15,6 +15,51 @@ for (const w of ['nabey', 'nabbe', 'nabbeh', 'navve', 'nabbee', 'नव्वे
 const MULT = new Map([['hundred', 100], ['sau', 100], ['सौ', 100], ['thousand', 1e3], ['hazaar', 1e3], ['hazar', 1e3], ['hajar', 1e3], ['hajaar', 1e3], ['savira', 1e3], ['saavira', 1e3], ['aayiram', 1e3], ['ayiram', 1e3], ['velu', 1e3], ['vela', 1e3], ['laakh', 1e5], ['हजार', 1e3], ['k', 1e3], ['ಸಾವಿರ', 1e3], ['ஆயிரம்', 1e3], ['వేలు', 1e3], ['వేల', 1e3], ['ആയിരം', 1e3], ['হাজার', 1e3], ['હજાર', 1e3], ['ਹਜ਼ਾਰ', 1e3], ['lakh', 1e5], ['लाख', 1e5]].map(([w, n]) => [norm(w), n]));
 const UNIT = /^(gb|tb|mb|mah|inch|inches|litres?|ltr|l|kg|ton|watts?|w|hz|mp|percent|%|months?|years?|saal|din|days?|minutes?|मिनट|साल|दिन|महीने|km|star|baje|बजे|pm|am)$/;
 
+// Tamil runs its numbers together ("arubadhayiram" is sixty thousand) and is spelled many ways in Roman letters.
+// Squash the spelling, split the word into its parts, and hand them on as English words.
+const TA_SCRIPT = { க: 'k', ங: 'n', ச: 'j', ஞ: 'n', ட: 't', ண: 'n', த: 't', ந: 'n', ப: 'p', ம: 'm', ய: 'y', ர: 'r', ல: 'l', வ: 'v', ழ: 'l', ள: 'l', ற: 'r', ன: 'n' };
+const TA_VOWEL = { அ: 'a', ஆ: 'a', இ: 'i', ஈ: 'i', உ: 'u', ஊ: 'u', எ: 'e', ஏ: 'e', ஐ: 'ai', ஒ: 'o', ஓ: 'o', 'ா': 'a', 'ி': 'i', 'ீ': 'i', 'ு': 'u', 'ூ': 'u', 'ெ': 'e', 'ே': 'e', 'ை': 'ai', 'ொ': 'o', 'ோ': 'o', '்': '' };
+const squash = w => w.replace(/ற்ற/g, 'த்த')
+    .replace(/([க-ஹ])([\u0bbe-\u0bcd]?)/g, (_, c, v) => (TA_SCRIPT[c] || '?') + (v ? TA_VOWEL[v] ?? '?' : 'a'))
+    .replace(/[அ-ஔ]/g, v => TA_VOWEL[v] || '?')
+    .replace(/aa/g, 'a').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/zh/g, 'l').replace(/[dt]h|d/g, 't').replace(/b/g, 'p').replace(/w/g, 'v')
+    .replace(/(.)\1+/g, '$1').replace(/^ye/, 'e');
+const TA_HUNDRED = 'nu(?:ru|t?ri|ti)';
+// [spelling, English, spelling when more follows in the same word]
+const TA = [
+  ['tolayira(?:m|t[ui])', 'nine hundred'],
+  ['tonu(?:ru|t?ri|ti)', 'ninety', 'tonut?r?'],
+  ...[['iru', 'two'], ['mu', 'three'], ['na', 'four'], ['ai|a|ayi', 'five'], ['aru', 'six'], ['elu', 'seven'], ['e', 'eight']].map(([w, n]) => [`(?:${w})${TA_HUNDRED}`, n + ' hundred']),
+  ['anjuru', 'five hundred'],
+  [TA_HUNDRED, 'one hundred'],
+  ['patin?(?:onu|ont?ru)', 'eleven', 'patinon'], ['pan(?:i?rent|irant|ent)u', 'twelve', 'pan(?:i?rent|irant|ent|ir)'],
+  ['patin?mu(?:nu|nt?ru)', 'thirteen', 'patin?mun'], ['patina(?:lu|nku|ngu)', 'fourteen', 'patinal'], ['patina(?:nju|intu)', 'fifteen', 'patina(?:nj|int)'],
+  ['patinaru', 'sixteen', 'patinar'], ['patinelu', 'seventeen', 'patinel'], ['patinetu', 'eighteen', 'patinet'], ['pat[ou][mn][pv]atu', 'nineteen', 'pat[ou][mn][pv]at'],
+  ...[['iru', 'twenty'], ['mu', 'thirty'], ['na[rl]?', 'forty'], ['ai?[mn]', 'fifty'], ['aru', 'sixty'], ['elu', 'seventy'], ['e[mn]', 'eighty']].map(([w, n]) => [`(?:${w})[pv]at[ui]`, n, `(?:${w})[pv]at(?:in(?=ayira)|i)?`]),
+  ['o[mn][pv]atu', 'nine', 'o[mn][pv]at(?:in)?'], ['patu', 'ten', 'pat(?:in)?'],
+  ['onu|ont?ru', 'one', 'on|or'], ['(?:i?rent|irant)u', 'two', 'i?rent|irant'], ['mu(?:nu|nt?ru)', 'three', 'mun|muv'], ['nalu|nanku|nangu', 'four', 'nal'],
+  ['anju|aintu', 'five', 'anj|aint|ai?y'], ['aru', 'six', 'ar'], ['elu', 'seven', 'el'], ['etu', 'eight', 'et'],
+].map(([end, en, more]) => [new RegExp(`^(?:${end})$`), new RegExp(`^(?:${more ? more + '|' : ''}${end})(?=.)`), en]);
+const taSplit = w => {
+  if (/^ayira(m|t[ui]?(ku)?)$/.test(w)) return ['thousand'];
+  const thousand = /^ayirat[ui]?(?=.)/.exec(w);
+  if (thousand) { const rest = taSplit(w.slice(thousand[0].length)); if (rest) return ['thousand', ...rest]; }
+  for (const [end, , en] of TA) if (end.test(w)) return en.split(' ');
+  for (const [, start, en] of TA) {
+    const m = start.exec(w);
+    const rest = m && taSplit(w.slice(m[0].length));
+    if (rest) return [...en.split(' '), ...rest];
+  }
+  return null;
+};
+const tamil = (w, i, all) => {
+  if (NUM.has(w) || (MULT.has(w) && !/^a?ayiram$|^ஆயிரம்$/.test(w)) || !/^[a-z]{3,}$|^[\u0b80-\u0bff]+$/.test(w)) return w;
+  const parts = taSplit(squash(w));
+  if (!parts) return w;
+  // "aayirathi ainnooru": a thousand with nothing in front of it is one thousand
+  return parts[0] === 'thousand' && (!i || all[i - 1] === ',') ? ['one', ...parts] : parts;
+};
+
 const tokens = text => norm(String(text).toLowerCase())
     .replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966))
     .replace(/(\d)(सौ|हजार)/g, '$1 $2')
@@ -23,7 +68,8 @@ const tokens = text => norm(String(text).toLowerCase())
     .replace(/[₹|।?!;:"'()/-]|\brs\b\.?/g, ' ')
     .replace(/[.,](?!\d)/g, ' , ')
     .split(/\s+/)
-    .filter(Boolean);
+    .filter(Boolean)
+    .flatMap(tamil);
 // "Adhat hazaar": a price was said, but its number came through as a word we don't know
 export const unclearPrice = text => tokens(text).some((w, i, all) => MULT.get(w) === 1e3 && i > 0 && !/^[\d.]+$/.test(all[i - 1]) && !NUM.has(all[i - 1]) && !MULT.has(all[i - 1]));
 
@@ -40,7 +86,8 @@ export function prices(text, min = 100) {
     const digit = /^\d+(\.\d+)?$/.test(w);
     const n = digit ? +w : NUM.get(w);
     const m = MULT.get(w);
-    if (m && (cur !== null || total)) {
+    if (m === 1e3 && w !== 'k' && cur === null && total === 0) total = NaN; // thousands of something we didn't catch: drop it, never keep just the hundreds
+    else if (m && (cur !== null || total)) {
       if (m === 100) cur = (cur ?? 1) * 100;
       else { total += (cur ?? 1) * m; cur = null; }
       scaled = true;
@@ -49,7 +96,7 @@ export function prices(text, min = 100) {
       else if (cur >= 100 && n < 100 && scaled) cur += n;
       else if (cur >= 20 && cur < 100 && cur % 10 === 0 && n < 10 && !digit) cur += n;
       else { flush(); cur = n; }
-    } else if (cur !== null || total) flush(UNIT.test(w));
+    } else if (cur !== null || total !== 0) flush(UNIT.test(w));
   }
   flush();
   return out;
