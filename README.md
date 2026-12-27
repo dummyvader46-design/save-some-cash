@@ -34,7 +34,7 @@ flowchart LR
 
 ### One reply, step by step
 
-1. **Saaras v4 listens** over a realtime socket, 100 ms of sound at a time. It writes every language in Roman letters, so a short "haan" never turns up in a random script. It is given the product name to listen for, and the language it detects lets the caller switch when the shopkeeper does. ([stt.js](server/voice/stt.js))
+1. **Saaras v4 listens** over a realtime socket, 100 ms of sound at a time. It is told which language the call is in, and told again the moment that changes. Prism works out from the shopkeeper's words which language they are speaking, so the caller switches when they do, or when they ask for it ("Hindi mein bolo"). ([stt.js](server/voice/stt.js))
 2. **Prism and 105B Conversations start together.** The reply is drafted while Prism is still deciding whether the shopkeeper has finished, so no time is lost waiting. ([call.js](server/voice/call.js))
 3. **Prism answers several questions in one request:** have they finished, did they ask us to hold and, early in the call, is this a person, a recording or another AI? It gets 350 ms. A confident "finished" means a 150 ms pause before replying, and an unsure one means up to 1.3 seconds. ([turns.js](server/voice/turns.js), [who.js](server/voice/who.js))
 4. **Bulbul speaks sentence by sentence,** as phone-quality sound, while the rest of the reply is still being written. If the shopkeeper cuts in, it stops, and anything unsaid is thrown away. ([tts.js](server/voice/tts.js))
@@ -147,7 +147,7 @@ See [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the
 
 ## Limits and good calling
 
-- Default outgoing shop hours are 10:30 am to 8:30 pm IST. A shop gets at most two outbound calls in a rolling 24-hour period. A verified request to stop calling blocks that number.
+- Default outgoing shop hours are 10 am to 8 pm IST. A shop gets at most two outbound calls in a rolling 24-hour period. A verified request to stop calling blocks that number.
 - The default allowance is 20 calls per 24 hours across the site, API and MCP, including callbacks. Up to three shops can be queued or ringing. The default number of simultaneous phone calls is one on Vobiz and two on VoiceLink.
 - Browser practice defaults to eight sessions per visitor and 40 total per day. The default search allowance is 200 per day across visitors. Calls have a four-minute limit. Registered testers have separate access for their own phones.
 - The caller identifies itself as an AI assistant when asked. It must use actual competing quotes and ask again if a price is unclear. Check the transcript before relying on a quote.

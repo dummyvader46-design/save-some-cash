@@ -190,13 +190,11 @@ const PURCHASE_SCHEMA = {
   },
 };
 
-export function shopGreeting(name, lang) {
-  const store = name?.trim() || 'Sharma Stores';
-  if (lang === 'hi-IN') return `हेलो, नमस्ते! मेरी बात ${store} से हो रही है क्या?`;
-  if (lang === 'en-IN') return `Hello, am I speaking to ${store}?`;
-}
+// "Sangeetha Gadgets - Velachery-3 (100ft Road)" is a map listing; people say "Sangeetha Gadgets"
+export const sayShop = name => String(name || '').replace(/\s*\(practice\)$/, '').split(/\s+[-–—|]\s+|\s*[|(,]/)[0].trim().slice(0, 50) || 'Sharma Stores';
+export const shopGreeting = (name, lang) => LANGS[LANGS[lang] ? lang : 'hi-IN'].shop.replace('{s}', sayShop(name));
 
-const facts = (h, shop, extra = {}) => ({ area: h.place?.label?.split(",").slice(0, 2).join(", "), preferences: h.preferences, greeting: shopGreeting(shop.name, shop.lang || h.lang), product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
+const facts = (h, shop, extra = {}) => ({ area: h.place?.label?.split(",").slice(0, 2).join(", "), preferences: h.preferences, shop: sayShop(shop.name), greeting: shopGreeting(shop.name, shop.lang || h.lang), product: h.product.name, title: h.product.title, source: h.product.source === 'typed' ? '' : h.product.source, onlinePrice: h.product.onlinePrice, rival: null, ...extra });
 const said = ({ who, text, at }) => ({ who, text, ...(at >= 0 && { at: Math.round(at / 100) / 10 }) }); // at: seconds into the call
 export function run(h, shop, transport, f, onDone) {
   // only our own tests are recorded: never a visitor, never a shop
@@ -445,7 +443,6 @@ export function practise(h, transport, onDone, selected, roundId) {
   // Simulated offers stay within one practice round and never reach telephone calls.
   const rival = selected ? earlierPracticeQuote(h, shop.id, roundId) : null;
   const f = facts(h, shop, rival ? { rival: { price: rival.result.final_price, practice: true } } : {});
-  if (selected) f.greeting = shopGreeting(selected.name, h.lang);
   prepare(f, h.lang);
   return run(h, shop, transport, f, () => onDone?.(shop.result));
 }

@@ -12,7 +12,7 @@ export async function fakeSarvam() {
     if (req.url === '/v2/systemone') {
       const answers = {};
       const j = f.judge(b.state);
-      for (const [k, q] of Object.entries(b.questions)) answers[k] = k === 'who' ? { type: 'choice', choice: f.who?.(b.state) || 'person', confidence: 0.95 } : q.type === 'noul' ? { type: 'noul', noul: j[k] ?? 0.5 } : { type: 'choice', choice: Object.keys(q.criteria)[0], confidence: 0.1 };
+      for (const [k, q] of Object.entries(b.questions)) answers[k] = k === 'lang' ? { type: 'choice', choice: f.lang?.(b.state) || Object.keys(q.criteria)[0], confidence: f.lang ? 0.95 : 0.1 } : k === 'who' ? { type: 'choice', choice: f.who?.(b.state) || 'person', confidence: 0.95 } : q.type === 'noul' ? { type: 'noul', noul: j[k] ?? 0.5 } : { type: 'choice', choice: Object.keys(q.criteria)[0], confidence: 0.1 };
       return json({ model: b.model, answers });
     }
     if (req.url === '/v2/chat/completions') {
@@ -35,11 +35,11 @@ export async function fakeSarvam() {
   const wss = new WebSocketServer({ server });
   wss.on('connection', (ws, req) => {
     if (req.url.startsWith('/speech-to-text-realtime')) {
-      JSON.parse(new URL(req.url, 'http://x').searchParams.get('keyterms') || '[]').map(k => k.trim()); // Saaras refuses anything but a list
       ws.heard = 0;
+      ws.settings = Object.fromEntries(new URL(req.url, 'http://x').searchParams);
       f.stt.push(ws);
       ws.send('{"type":"session.begin"}');
-      ws.on('message', m => (ws.heard += JSON.parse(m).event === 'audio_input' ? 1 : 0));
+      ws.on('message', m => ((m = JSON.parse(m)), m.event === 'config.update' && Object.assign(ws.settings, m), (ws.heard += m.event === 'audio_input' ? 1 : 0)));
       return;
     }
     ws.on('message', raw => {

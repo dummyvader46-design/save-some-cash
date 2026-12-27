@@ -78,20 +78,17 @@ export function quoteContext(lines, facts) {
       return {stop:true, closeHindi:'ठीक है जी, धन्यवाद। नमस्ते।', instruction:'They already told us about reopening. End with [END].'};
     return {stop:true, askHindi:'अच्छा जी, दुकान फिर कब खुलेगी?', instruction:'Ask once when the shop reopens. Never promise a visit.'};
   }
-  if (/\b(?:kaat do|kaat dijiye|phone rakho|hang up|cut the call|end the call|disconnect the call)\b|काट दो|काट दीजिए|फ़ोन रख/iu.test(last)) {
+  if (/\b(?:kaat do|kaat dijiye|kaatiye|kaat dena|phone rakho|hang up|cut the call|end the call|disconnect the call)\b|काट दो|काट दीजिए|फ़ोन रख/iu.test(last)) {
     return { stop: true, closeHindi: 'ठीक है जी, धन्यवाद। नमस्ते।', instruction: 'They asked to hang up. Thank them and end now with [END]. No further questions.' };
   }
   if (/\b(?:repeat kyon|repeat kyun|why.*repeat|galat product|wrong product|kyon baat|kyun baat|what do you mean|what does.*mean)\b|गलत प्रोडक्ट|क्यों पूछ/iu.test(last)) {
     return { stop: true, instruction: 'Apologise once and describe only the current buyer item in plain language. No new store greeting, repeated listing title, invented item or amount. If already clarified once, thank them and end.' };
   }
-  if (/^(?:nahi+|nahin|नहीं|नही|no)[, ]*(?:nahi+|नहीं|no)?[.!। ]*$/iu.test(last) && prices(lines.filter(l => l.who === 'us').at(-1)?.text || '').length) {
-    return { stop: true, instruction: 'The shop rejected the proposal. Never treat that as acceptance. Ask once what they can do, without repeating the bid.' };
-  }
   if (/\b(?:adtisso|adtees+o|adhtiso|atthaiso)\b/i.test(last) || (!denied(last) && prices(last).length && /(?:nahi|नहीं|not|instead|rather).*(?:sau|सौ|hundred|\d{3})/iu.test(last))) {
     return { stop: true, instruction: 'The amount sounds ambiguous or corrected. Ask once for the complete price digit by digit. Do not guess or echo any price.' };
   }
   if (/\b(?:fixed price|last price hai|fixed hai|final hai|no discount|no bargaining|firm price|isse kam nahi|कम नहीं होगा|फिक्स है)\b/i.test(last)) {
-    return { stop: true, instruction: 'Respect the firm price. Thank the seller and end without another bid or a closing checklist.' };
+    return { stop: true, soft: 'firm', instruction: 'Respect the firm price. No further bid.' };
   }
   if (/^(?:shayad|maybe|शायद|dekhna padega|let me check)[.!। ]*$/iu.test(last.trim())) {
     return { stop: true, instruction: 'They are unsure about stock. Ask them to check the requested variant. No bargaining before availability.' };
@@ -137,13 +134,13 @@ export function quoteContext(lines, facts) {
   if (deniedNow && amounts.length) return { stop: true, closeHindi: 'माफ़ कीजिए, मुझसे गलती हुई। जानकारी के लिए धन्यवाद, नमस्ते।', instruction: 'Apologise for the error, thank them and end with [END]. Do not repeat the disputed number.' };
   if (deniedNow) return { stop: true, instruction: 'Apologise briefly for the mistake. Do not repeat the disputed number. If a valid quote is already known, thank them and end. Otherwise ask once for the correct price.' };
   if (/baar baar|bar bar|बार बार|बार-बार|keep asking|repeating yourself/i.test(last)) {
-    return { stop: true, instruction: 'They objected to repetition. Apologise once and stop asking the same question. If a quote is known, thank them and end. No new questions about bills, warranty or stock duration.' };
+    return { stop: true, soft: 'annoyed', instruction: 'They objected to repetition. Apologise once, in three or four words, and never ask that again.' };
   }
   if (multiple && amounts.length) {
     const low = Math.min(...amounts);
     const inRange = amounts.filter(n => !(n < facts.preferences?.min || n > facts.preferences?.max));
     return { stop: true, instruction: 'Different variants have separate prices. Never transfer a price from one size or model to another. Do not bid. ' +
-      (inRange.length ? 'Use the cheapest matching variant in budget. If its specifications are confirmed, thank them and close.' : 'No price in range. Ask only whether another acceptable variant fits, or thank them and close.') };
+      (inRange.length ? 'Use the cheapest matching variant in budget. If its specifications are confirmed, ask once if you can come and see it, or thank them and close if you already asked.' : 'No price in range. Ask only whether another acceptable variant fits, or thank them and close.') };
   }
   return {};
 }

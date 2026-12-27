@@ -4,11 +4,11 @@
 // have finished. If they carry on, the draft is thrown away unheard and a new one starts with everything they said.
 import { EventEmitter } from 'node:events';
 import { config, log } from '../config.js';
-import { LANGS, line, handover } from '../languages.js';
+import { LANGS, line, handover, asksFor } from '../languages.js';
 import { reply, decide } from '../sarvam.js';
 import { denied, quoteContext } from '../quotes.js';
 import { prices, unclearPrice } from '../money.js';
-import { systemPrompt, turnNote, honest, offTopic } from '../bargain.js';
+import { systemPrompt, turnNote, honest, offTopic, isFirm, stepsIn } from '../bargain.js';
 import { Ears } from './stt.js';
 import { Voice, keep } from './tts.js';
 import { toPcm, msOf, keyTone } from './audio.js';
@@ -22,17 +22,18 @@ export class Call extends EventEmitter {
     super();
     Object.assign(this, { transport, facts, lang, langs: langs || [...new Set([lang, 'hi-IN', 'en-IN'])] });
     this.voice = voice || new Voice();
-    this.ears = ears || new Ears(facts.product);
+    this.ears = ears || new Ears(lang);
     this.lines = [];
     this.quotes = [...(facts.earlierQuote ? [facts.earlierQuote] : [])];
     this.offers = [];
+    this.asked = facts.greeting && !facts.back ? {} : { stock: 1 }; // steps taken so far; our plain hello already asks if they have it
     this.heard = ''; // what they said that we haven't answered yet
     this.playEnd = 0; // when the sound we sent will have finished playing
     this.playing = []; // [{text, from, to}] sentences on their way to their ear
     this.turn = 0;
     this.nudges = 0;
     this.checks = 0; // how often we have asked who is speaking
-    this.asked = {}; // what we have said to screeners and bots
+    this.told = {}; // what we have said to screeners and bots
     this.heardLines = new Set();
     this.latency = [];
     this.startedAt = Date.now();
@@ -112,8 +113,8 @@ export class Call extends EventEmitter {
     else if (this.draft && !this.draft.started) this.openGate(200);
     else this.watchSilence();
   }
-  onFinal({ text, lang, sure }) {
-    if (text?.trim()) this.emit('activity', { service: config.sttModel, result: 'Speech transcribed', lang: lang || this.lang });
+  onFinal({ text }) {
+    if (text?.trim()) this.emit('activity', { service: config.sttModel, result: 'Speech transcribed', lang: this.lang });
     clearTimeout(this.noise);
     if (this.over) return;
     if (!text) return this.afterSound();
@@ -123,7 +124,8 @@ export class Call extends EventEmitter {
     const kind = lineKind(text) || (again ? 'queue' : '');
     if (kind) return this.notAPerson(kind, text);
     if (this.waiting || (!this.greeted && wordCount(text) > 6)) return this.checkPerson(text);
-    this.follow(lang, sure, text);
+    const wanted = asksFor(text, this.lang, this.langs);
+    if (wanted) this.speak(wanted); // "Hindi mein bolo"
     this.nudges = 0;
     if (!this.greeted) {
       this.push('shop', text);
@@ -141,8 +143,9 @@ export class Call extends EventEmitter {
     this.sure = this.quotes.length;
     const said = denied(text) ? [] : prices(text, Math.max(100, (this.facts.onlinePrice || 0) * 0.3));
     this.quotes.push(...said.filter(n => !this.facts.onlinePrice || n < this.facts.onlinePrice * 3));
-    const incomplete = !said.length && prices(text, 1).some(n => n >= 20 && n < 100);
+    const incomplete = !said.length && !this.quotes.length && this.asked.price && prices(text, 1).some(n => n >= 20 && n < 100);
     this.unsure = incomplete || unclearPrice(text) || (said.length > 0 && this.quotes.length === this.sure);
+    if (this.quotes.length && isFirm(text)) this.firm = true;
     if (this.quotes.length > this.sure) this.emit('quote', this.quotes.at(-1));
     this.push('shop', text);
     this.heard = (this.heard + ' ' + text).trim();
@@ -171,8 +174,8 @@ export class Call extends EventEmitter {
       clearTimeout(this.menuTimer);
       this.menuTimer = setTimeout(() => this.press(), 1500); // the last option is often the right one: hear them all
     } else if (kind === 'screener' || kind === 'bot') {
-      this.asked[kind] = (this.asked[kind] || 0) + 1;
-      if (this.asked[kind] === 1 || (kind === 'bot' && this.asked.bot === 2)) this.fixed(...handover(this.lang, kind, this.facts.product));
+      this.told[kind] = (this.told[kind] || 0) + 1;
+      if (this.told[kind] === 1 || (kind === 'bot' && this.told.bot === 2)) this.fixed(...handover(this.lang, kind, this.facts.product));
       else if (kind === 'bot') this.end('only a bot');
     }
   }
@@ -199,19 +202,22 @@ export class Call extends EventEmitter {
     this.heard = '';
     this.fixed(this.facts.greeting || line(this.lang, 'hello', this.facts.product));
   }
-  // They switched language: so do we, once it is clear. Saaras can listen for one language or for all, not for a few, so the
-  // short list is kept here: a word mislabelled as anything outside it never moves the call.
-  follow(lang, sure, text) {
-    const l = /-/.test(lang) ? lang : lang && `${lang}-IN`;
-    if (!this.langs.includes(l)) return;
-    if (l === this.lang) return (this.other = null);
-    if (sure < 0.85 || wordCount(text) < 4) return;
-    if (this.other === l || wordCount(text) >= 6) {
-      this.lang = l;
-      this.other = null;
-      this.voice.warm(l);
-      this.emit('lang', l);
-    } else this.other = l;
+  // They switched language: so do we. Prism hears it in their words each turn (Saaras is told one language and doesn't say). A long
+  // sentence is enough; a short one has to happen twice, so a stray "yes sir" doesn't move the call. true: we just changed
+  follow(l, text) {
+    if (!l || l === this.lang || !this.langs.includes(l)) return (this.other = null), false;
+    if (wordCount(text) >= 4 || this.other === l) return this.speak(l), true;
+    this.other = l;
+    return false;
+  }
+  speak(l) {
+    if (l === this.lang || !LANGS[l]) return;
+    this.lang = l;
+    this.other = null;
+    this.ears.setLang?.(l);
+    this.voice.warm(l);
+    this.emit('lang', l);
+    log('now speaking', LANGS[l].name);
   }
   stopTalking(why) {
     if (!this.speaking) return;
@@ -229,7 +235,10 @@ export class Call extends EventEmitter {
       whole.push(words.slice(0, Math.max(1, Math.round((words.length * (now - last.from)) / (last.to - last.from)))).join(' ') + '...');
     }
     const l = this.lines.findLast(l => l.who === 'us');
-    if (l && whole.length) l.text = whole.join(' ');
+    if (l && whole.length) (l.full = l.text), (l.text = whole.join(' '));
+    // a question they never got to hear was not asked
+    const said = whole.join(' ').length, meant = l?.full?.length;
+    if (meant && said < meant * 0.7) for (const k of l.steps || []) if (!--this.asked[k]) delete this.asked[k];
     this.playing = [];
     this.emit('cut', l);
     log('interrupted by:', why.slice(0, 60));
@@ -252,31 +261,30 @@ export class Call extends EventEmitter {
     }
     if (m[1]?.role === 'assistant') m.splice(1, 0, { role: 'user', content: '(the shop picks up)' });
     const context = quoteContext(this.lines, this.facts);
-    if (context.stop) {
+    if (context.stop && !context.soft) {
       m.push({ role: 'system', content: context.instruction + ' Speak without any price or amount. This takes precedence over the usual closing checklist.' });
       return { m, offer: null, noPrice: true, closeHindi: context.closeHindi, askHindi: context.askHindi };
     }
-    const { note, offer } = turnNote(this.facts, this.quotes, this.offers, this.lang, this.unsure);
+    const { note, offer } = turnNote(this.facts, this.quotes, this.offers, this.lang, this.unsure, {
+      asked: this.asked, firm: this.firm || context.soft === 'firm', last: this.lines.findLast(l => l.who === 'shop' && !l.aside)?.text,
+      told: this.lines.some(l => l.who === 'us' && prices(l.text).some(n => n === this.facts.rival?.price || n === this.facts.onlinePrice)),
+    });
     const competitor = this.facts.rival?.price;
-    const listed = this.facts.onlinePrice;
-    const source = this.facts.source;
-    const quote = this.quotes.at(-1);
-    if (this.lang === 'hi-IN' && !this.offers.length && offer && offer < quote &&
-        listed > 0 && quote >= listed * 0.95 && (!competitor || competitor >= listed) &&
-        ['Amazon', 'Flipkart'].includes(source)) {
-      m.push({ role: 'system', content: 'The listed rate is close. Use only the verified listing, once, in spoken Hindi: ' + source + ' पर ' + listed + ' रुपये में मिल रहा है। आपको इसलिए फोन किया कि शायद आपके यहाँ थोड़ा सस्ता मिल जाए। Then ask for exactly ' + offer + ' rupees. Keep it brief.' });
-    }
+    if (context.soft === 'annoyed') m.push({ role: 'system', content: context.instruction });
     if (this.lang === 'hi-IN' && offer && !this.offers.length && competitor && competitor < this.quotes.at(-1) && offer < competitor && this.facts.rival.practice) {
       return { m, offer, comparison: competitor };
     }
-    if (m.at(-1).role === 'user') m.at(-1).content += `\n${note}`;
-    return { m, offer };
+    m.findLast(x => x.role === 'user').content += `\n${note}`;
+    return { m, offer, plan: stepsIn(note).at(-1) };
   }
   async answer() {
-    this.dropDraft();
-    const turn = ++this.turn;
-    const d = (this.draft = { stop: new AbortController(), sentences: [], open: false, turn });
-    this.write(d);
+    const begin = () => {
+      this.dropDraft();
+      this.draft = { stop: new AbortController(), sentences: [], open: false, turn: ++this.turn };
+      this.write(this.draft);
+      return this.draft;
+    };
+    let d = begin();
     const ours = this.lines.findLast(l => l.who === 'us')?.text || '';
     const checkedAt = Date.now();
     const inspect = async (...args) => {
@@ -285,8 +293,9 @@ export class Call extends EventEmitter {
       return decision;
     };
     const ending = quoteContext(this.lines, this.facts).closeHindi;
-    const v = ending ? { done: 1 } : await judge(ours, this.heard, inspect, this.checks++ < 4);
+    const v = ending ? { done: 1 } : await judge(ours, this.heard, inspect, this.checks++ < 4, this.langs.length > 1 && Object.fromEntries(this.langs.map(l => [l, LANGS[l].name.replace('Indian ', '')])));
     if (this.draft !== d) return;
+    if (!v.who && this.follow(v.lang, this.heard)) d = begin(); // the draft was in the old language, and nobody has heard it
     // A frustrated customer correcting the product is still the same human.
     const continuing = this.lines.some(l => l.who === 'us' && !l.aside && l.text && l.text !== this.facts.greeting) &&
       /(?:repeat|galat|wrong product|galti|kis cheez|kyon|kyun|kya bol|बात कर|गलत|बार बार|क्यों|what do you mean)/iu.test(this.heard);
@@ -326,18 +335,19 @@ export class Call extends EventEmitter {
       this.deliver(d);
     }, Math.max(0, ms));
   }
-  async write(d) {
-    const { m, offer, noPrice, closeHindi, comparison, askHindi } = this.messages();
-    d.offer = offer;
-    let buf = '';
+  async write(d, again) {
+    const { m, offer, noPrice, closeHindi, comparison, askHindi, plan } = again || this.messages();
+    Object.assign(d, { offer, plan, steps: [] });
+    let buf = '', raw = '', blocked = false;
     const add = text => {
       const t = text.replace(/\[[^\]]*\]|[*_#`]/g, '').replace(/\s+/g, ' ').trim();
-      if (!t) return;
+      if (!t || d.asked) return; // one question at a time: whatever comes after it waits for their answer
       if (noPrice && prices(t).length) return;
-      if (!honest(t, this.facts, this.quotes)) return log('not spoken, price is not real:', t);
+      if (!honest(t, this.facts, this.quotes, offer)) return (blocked = true), log('not spoken, price is not real:', t);
       if (offTopic(t, this.facts, this.lines)) return log('not spoken, off topic:', t);
       const s = { text: t, parts: [], done: false };
       d.sentences.push(s);
+      d.asked = /[?？]$/.test(t) && wordCount(t) > (prices(t).length ? 3 : 2); // "तीन सौ पचास?" is only an echo
       const voiceStart = Date.now();
       const language = this.lang;
       this.voice
@@ -378,6 +388,7 @@ export class Call extends EventEmitter {
           this.emit('activity', { service: config.replyModel, result: 'First reply text received', lang: this.lang, ms: Date.now() - requested });
         }
         buf += t;
+        raw += t;
         for (let x; (x = buf.match(SENTENCE)); buf = buf.slice(x[0].length)) {
           if (/\[END\]?/i.test(x[0])) d.end = true;
           add(x[0]);
@@ -388,8 +399,15 @@ export class Call extends EventEmitter {
       log('reply failed:', e.message);
       d.failed = true;
     }
+    add(buf.replace(/\[(?:END|STOCK|PRICE|BEST|EXTRA|VISIT)\b[^\]]*$/i, ''));
+    // all of it was held back: write it once more, told why, rather than go silent on them
+    if (blocked && !d.sentences.length && !again) {
+      m.push({ role: 'system', content: 'Your reply quoted a price that is not in your notes, so it was not spoken. Reply again without mentioning any other seller.' });
+      return this.write(d, { m, offer, plan });
+    }
+    d.steps = stepsIn(raw).slice(0, d.asked ? 1 : 9);
+    if (!d.steps.length && plan && (d.asked || /[?？]\s*$/.test(raw))) d.steps = [plan]; // it forgot the tag
     if (/\[END/i.test(buf)) d.end = true;
-    add(buf.replace(/\[END.*$/i, ''));
     d.written = true;
     this.deliver(d);
   }
@@ -422,6 +440,8 @@ export class Call extends EventEmitter {
     this.draft = null;
     clearTimeout(this.filler);
     if (!d.started) return this.fixed(line(this.lang, 'nudge')); // nothing usable came back: keep the line alive
+    d.line.steps = d.steps || [];
+    for (const k of d.line.steps) this.asked[k] = (this.asked[k] || 0) + 1;
     if (d.offer && prices(d.line.text).includes(d.offer)) {
       this.offers.push(d.offer);
       this.emit('offer', d.offer);

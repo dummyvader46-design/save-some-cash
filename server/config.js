@@ -51,7 +51,7 @@ export const config = {
   dailyTalks: +(E.DAILY_TALKS || 40), // browser conversations, all visitors together
   talksEach: +(E.TALKS_EACH || 8), // of those, for one visitor a day
   dailySearches: +(E.DAILY_SEARCHES || 200),
-  callHours: E.CALL_HOURS || '10:30-20:30',
+  callHours: E.CALL_HOURS || '10:00-20:00',
   storeSource: E.STORE_SOURCE || 'browser',
   placesKey: E.GOOGLE_PLACES_KEY || '',
   chromePath: E.CHROME_PATH || '',
