@@ -30,7 +30,17 @@
         <p>Our AI calls nearby shops in your language, checks stock and negotiates a better price.</p>
         <small class="local-benefit">Support local shops. You could pay less and pick it up today.</small>
       </div>
-      <img src="/market.jpg" alt="" fetchpriority="high">
+      <div class="hero-visual" aria-label="Illustration of comparing local shop offers">
+        <div class="scene" aria-hidden="true">
+          <div class="scene-glow"></div>
+          <img class="scene-shop" src="/market.jpg" alt="">
+          <span class="scene-pin">⌖</span>
+          <span class="scene-bubble scene-search"><span>⌕</span> Finding nearby shops</span>
+          <span class="scene-bubble scene-chat"><span>✦</span> Asking for a better price</span>
+          <span class="scene-bubble scene-offer"><span>✓</span> Compare local offers</span>
+        </div>
+        <div class="visual-bottom"><div class="visual-icon">↗</div><div><strong>Your neighbourhood, more possibilities</strong><small>Find shops · Ask the price · Compare</small></div><span class="visual-pulse" aria-hidden="true"></span></div>
+      </div>
     </div>
     <div class="journey" aria-label="How it works">
       <div class="journey-step"><span class="journey-number">01</span><div><strong>Share product details</strong><small>Tell us what you’re looking for.</small></div></div>
@@ -42,7 +52,7 @@
       <div class="journey-step"><span class="journey-number">04</span><div><strong>Save some money</strong><small>Choose the deal that works for you.</small></div></div>
     </div>
     <div class="panel">
-    <h2><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM5 13v8h14v-8M10 21v-5h4v5"/></svg> Find nearby shops</h2>
+    <div class="search-heading"><div><span class="eyebrow">LET’S GET STARTED</span><h2><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM5 13v8h14v-8M10 21v-5h4v5"/></svg> Find nearby shops</h2><p>Tell us what you need. We’ll help you compare local offers.</p></div><span class="search-number" aria-hidden="true">01 / 03</span></div>
     <div class="shopping-modes" role="group" aria-label="How would you like to start?">
       <button type="button" id="selectProduct" aria-pressed="true" aria-controls="form">Select a product</button>
       <button type="button" id="selectBill" aria-pressed="false" aria-controls="bill">Upload a bill, warranty card or shop quote</button>
@@ -57,7 +67,7 @@
     <span id="demoFeedback" role="status"></span></div>
     <form id="form">
       <div class="wide product-entry">
-      <label for="input">Select a product</label>
+      <label for="input">What are you looking for?</label>
       <div class="product-controls">
         <span class="control"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM15 15l6 6"/></svg><input id="input" required autocomplete="off" placeholder="Enter a product or paste a link"></span>
       <label class="photo-button" id="photoInput" hidden>Upload photo <input type="file" accept="image/png,image/jpeg" id="productFile"></label>
@@ -78,9 +88,9 @@
     <p class="where"><button class="link" id="here" type="button">Use my location</button> <button class="link" id="onmap" type="button" aria-expanded="false" aria-controls="mapbox">Pick on the map</button></p>
       <div class="brief">
         <div>
-          <label for="notes">Purchase requirements, details and context</label>
+          <label for="notes">Anything the shop should know? <span class="optional">Optional</span></label>
           <div class="voicebox">
-            <textarea id="notes" rows="2" maxlength="600" placeholder="e.g. Any UK size 8–12 works. Ask about delivery today."></textarea>
+            <textarea id="notes" rows="2" maxlength="600" placeholder="Add size, colour, delivery needs or other details."></textarea>
             <button type="button" id="dictate" aria-label="Dictate purchase requirements" title="Dictate purchase requirements" aria-pressed="false"><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="1" width="6" height="10" rx="3"/><path d="M2 8a6 6 0 0 0 12 0M8 14v3M5 17h6"/></svg><span id="micLabel">Dictate</span></button>
           </div>
           <small id="dictation" role="status"></small>

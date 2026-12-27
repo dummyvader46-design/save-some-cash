@@ -10,7 +10,7 @@ On the homepage choose **Select a product** and **Try now with demo data**. Revi
 
 ![Save Some Cash search form with product, location, purchase details and price limits](docs/dashboard.png)
 
-The homepage introduces the local shop search and bargaining steps above the search form. Choose **How it works** for a quick walkthrough. The questions below the form explain practice calls, purchases and transcript storage.
+The homepage illustrates the local shop search and bargaining steps above the search form. Choose **How it works** for a quick walkthrough. The questions below the form explain practice calls, purchases and transcript storage.
 
 Open the homepage with `#sparx` at the end of the address to load the SPARX flip-flop example. The form stays editable. Opening the link does not start a search or a call.
 
