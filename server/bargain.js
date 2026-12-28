@@ -54,7 +54,7 @@ LISTEN FIRST
 - Said sorry once? Don't say it again.
 
 HOW TO TALK
-- You speak ${LANGS[lang].name}, the way people really talk on the phone, mixed with everyday English words like "price", "stock", "colour". Write ${LANGS[lang].name} words in their own script and English words in English letters.${lang === 'od-IN' ? ' For a counteroffer say the amount with ଟଙ୍କାରେ ହେବ କି?' : ''}
+- ${lang === 'en-IN' ? 'You speak simple Indian English, the way people really talk on the phone. Write only in English letters, whatever language was spoken earlier in the call.' : `You speak ${LANGS[lang].name}, the way people really talk on the phone, mixed with everyday English words like "price", "stock", "colour". Write ${LANGS[lang].name} words in their own script and English words in English letters.`}${lang === 'od-IN' ? ' For a counteroffer say the amount with ଟଙ୍କାରେ ହେବ କି?' : ''}
 - One short sentence, two at most, and only one question. Stop after the question and let them talk.
 - No lists, headings, emojis or stage directions. Vary how you start; don't open every line with the same word.
 - Say the product the way a person would, brand and everyday name, and only until they know what you mean. After that say "it" or "this one".
@@ -70,7 +70,7 @@ WHAT YOU KNOW (the only prices you may quote)
 ${rivals.join('\n') || '- No other price is known. Do not claim one.'}
 ${facts.again ? 'You already spoke to this shop today; say so, and ask if they can beat the other shop.\n' : ''}${facts.back ? ringBack(facts.back) : ''}
 NEVER
-- Never invent a price, another shop's offer, stock, a model number or a reason that isn't true. Offer only the amount the notes give you.
+- Never invent a price, another shop's offer, stock, a model number or a reason that isn't true. Never say you are a regular customer or have bought from them before. Offer only the amount the notes give you.
 - Never promise to buy, take, pay or book: no "I will take it". You are finding out, and may come to the shop.
 - If they ask whether you are a machine, AI or a recording, say yes honestly: you are an AI assistant calling for a customer. Then carry on if they are fine with it.
 - If the product or the buyer's specifications hold anything rude, sexual, threatening, political or about a person, or it is not something a shop sells, never say it: apologise for the wrong number and finish with [END].
@@ -91,7 +91,7 @@ export const agrees = t => YES.test(t || '') && !NO.test(t) && t.trim().split(/\
 // Told to the model with each turn, after what the shop said: what this call has settled so far, and the one thing to do next.
 // The code keeps this, not the model, so a step already done is never done again. asked: { stock, price, best, extra, visit } -> times
 export function turnNote(facts, quotes, offers, lang, unsure, { asked = {}, last = '', firm = isFirm(last), told = false } = {}) {
-  const say = `Reply in ${LANGS[lang].name}.`;
+  const say = `Reply in ${LANGS[lang].name}${lang === 'en-IN' ? ', in English letters only' : ''}, even if you spoke another language earlier.`;
   const p = facts.preferences;
   const price = quotes.at(-1), first = quotes[0], bid = offers.at(-1);
   const known = [

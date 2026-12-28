@@ -4,7 +4,7 @@
 // have finished. If they carry on, the draft is thrown away unheard and a new one starts with everything they said.
 import { EventEmitter } from 'node:events';
 import { config, log } from '../config.js';
-import { LANGS, line, handover, asksFor } from '../languages.js';
+import { LANGS, line, handover, asksFor, wrongLetters } from '../languages.js';
 import { reply, decide } from '../sarvam.js';
 import { denied, quoteContext } from '../quotes.js';
 import { prices, unclearPrice } from '../money.js';
@@ -343,11 +343,13 @@ export class Call extends EventEmitter {
       const t = text.replace(/\[[^\]]*\]|[*_#`]/g, '').replace(/\s+/g, ' ').trim();
       if (!t || d.asked) return; // one question at a time: whatever comes after it waits for their answer
       if (noPrice && prices(t).length) return;
-      if (!honest(t, this.facts, this.quotes, offer)) return (blocked = true), log('not spoken, price is not real:', t);
+      if (!again && wrongLetters(t, this.lang)) return (blocked = 'language'), log('not spoken, wrong language:', t);
+      if (!honest(t, this.facts, this.quotes, offer)) return (blocked = 'price'), log('not spoken, price is not real:', t);
       if (offTopic(t, this.facts, this.lines)) return log('not spoken, off topic:', t);
       const s = { text: t, parts: [], done: false };
       d.sentences.push(s);
-      d.asked = /[?？]$/.test(t) && wordCount(t) > (prices(t).length ? 3 : 2); // "तीन सौ पचास?" is only an echo
+      // the one question of this turn. "दो हज़ार चार सौ?" is only an echo, and with a price to ask for, that is the question
+      d.asked = /[?？]$/.test(t) && (offer ? prices(t).includes(offer) : prices(t).length ? wordCount(t) > 6 : wordCount(t) > 2);
       const voiceStart = Date.now();
       const language = this.lang;
       this.voice
@@ -402,7 +404,9 @@ export class Call extends EventEmitter {
     add(buf.replace(/\[(?:END|STOCK|PRICE|BEST|EXTRA|VISIT)\b[^\]]*$/i, ''));
     // all of it was held back: write it once more, told why, rather than go silent on them
     if (blocked && !d.sentences.length && !again) {
-      m.push({ role: 'system', content: 'Your reply quoted a price that is not in your notes, so it was not spoken. Reply again without mentioning any other seller.' });
+      m.push({ role: 'system', content: blocked === 'language'
+        ? `Your reply was in the wrong language, so it was not spoken. Say it again only in ${LANGS[this.lang].name}${this.lang === 'en-IN' ? ', in English letters' : ', in its own script'}.`
+        : 'Your reply quoted a price that is not in your notes, so it was not spoken. Reply again without mentioning any other seller.' });
       return this.write(d, { m, offer, plan });
     }
     d.steps = stepsIn(raw).slice(0, d.asked ? 1 : 9);

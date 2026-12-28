@@ -26,6 +26,10 @@ export async function fakeSarvam() {
     }
     if (req.url === '/text-to-speech/stream') {
       (f.streamed ||= []).push(b);
+      f.streaming = (f.streaming || 0) + 1;
+      res.on('close', () => f.streaming--);
+      if (f.streaming > (f.streamMax || 99)) return res.writeHead(429).end('{"error":"too many"}');
+      if (f.streamSlow) await wait(f.streamSlow);
       if (f.streamFails) return res.writeHead(400).end(`{"error":"no ${b.model}"}`);
       res.writeHead(200, { 'content-type': 'audio/mulaw' });
       return res.end(Buffer.alloc(1600, 0xff));

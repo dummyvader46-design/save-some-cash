@@ -45,3 +45,7 @@ export function asksFor(text, now, langs = ['hi-IN', 'en-IN']) {
   }
   return want || (refused ? langs.find(l => l !== now) || '' : '');
 }
+
+// A reply in another language's letters: the model tends to stay in the language the call began in
+const LETTERS = { 'hi-IN': /[\u0900-\u097F]/g, 'mr-IN': /[\u0900-\u097F]/g, 'bn-IN': /[\u0980-\u09FF]/g, 'pa-IN': /[\u0A00-\u0A7F]/g, 'gu-IN': /[\u0A80-\u0AFF]/g, 'od-IN': /[\u0B00-\u0B7F]/g, 'ta-IN': /[\u0B80-\u0BFF]/g, 'te-IN': /[\u0C00-\u0C7F]/g, 'kn-IN': /[\u0C80-\u0CFF]/g, 'ml-IN': /[\u0D00-\u0D7F]/g };
+export const wrongLetters = (text, lang) => (text.match(/[\u0900-\u0963\u0966-\u0D7F]/g) || []).length > 3 && !(LETTERS[lang] && text.match(LETTERS[lang]));

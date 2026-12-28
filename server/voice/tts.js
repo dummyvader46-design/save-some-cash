@@ -31,8 +31,33 @@ async function googleSay(text, lang, push, signal) {
 }
 
 const MORE = { 'bn-IN': 'arnab_bn_conversation', 'gu-IN': 'bhavik_gu_conversation', 'ml-IN': 'sreejith_ml_customer', 'pa-IN': 'anand_pa_conversation' };
-// A Sarvam voice that streams over plain HTTP: one request per sentence, raw phone-format audio back.
+// The voice refuses too many requests at once ("429"), so they take turns: sentences for a live call first, lines made ahead of time after
+const AT_ONCE = 3;
+let busy = 0;
+const urgent = [], later = [];
+const turn = now => new Promise(go => (busy < AT_ONCE ? (busy++, go()) : (now ? urgent : later).push(go)));
+const next = () => {
+  const go = urgent.shift() || later.shift();
+  go ? go() : busy--;
+};
 async function streamSay(text, lang, push, signal) {
+  await turn(!!signal);
+  try {
+    if (signal?.aborted) return;
+    for (let tries = 0; ; tries++) {
+      try {
+        return await streamOnce(text, lang, push, signal);
+      } catch (e) {
+        if (!/^voice 429/.test(e.message) || tries >= 3 || signal?.aborted) throw e;
+        await new Promise(r => setTimeout(r, 300 * 2 ** tries));
+      }
+    }
+  } finally {
+    next();
+  }
+}
+// A Sarvam voice that streams over plain HTTP: one request per sentence, raw phone-format audio back.
+async function streamOnce(text, lang, push, signal) {
   const slow = new AbortController();
   const timer = setTimeout(() => slow.abort(new Error('voice: no audio in 8 s')), 8000);
   try {

@@ -173,3 +173,52 @@ test('shops ring only from 10 am to 8 pm IST', () => {
   assert.equal(was, '10:00-20:00');
   for (const [h, m, ok] of [[9, 59, false], [10, 0, true], [19, 59, true], [20, 0, false], [2, 0, false]]) assert.equal(!mayCall('+919000000001', false, at(h, m)), ok, `${h}:${m}`);
 });
+test('after a switch to English it speaks English, even if the model stays in Hindi', async () => {
+  S.reply = m => (/wrong language/.test(m.at(-1).content) ? 'No problem. Do you have it in stock?' : 'कोई बात नहीं, मैं English में ही बात कर लेता हूँ। stock में है क्या?'); // what it said on the live site
+  const c = await start('hi-IN');
+  await c.say('Hello.');
+  await until(() => c.us().length === 1);
+  await quiet(c);
+  await c.say('Sorry, I do not speak Hindi, English please.');
+  await until(() => c.us().length === 2);
+  await quiet(c);
+  assert.equal(c.call.lang, 'en-IN');
+  assert.equal(c.us()[1].text, 'No problem. Do you have it in stock?');
+  assert.match(S.chats.at(-1)[0].content, /only in English letters/);
+  c.call.end('test');
+});
+test('echoing their price is not the question: our bid still gets said', async () => {
+  S.reply = m => `दो हज़ार चार सौ? यह तो बहुत ज़्यादा है। क्या आप इसे ${m.at(-1).content.match(/ask for ₹([\d,]+)/)?.[1]} में दे देंगे?`;
+  const c = await start('hi-IN', { product: 'Prestige pressure cooker', title: 'Prestige pressure cooker', onlinePrice: null, source: '' });
+  await c.say('Hello.');
+  await until(() => c.us().length === 1);
+  await quiet(c);
+  await c.say('2,400 rupaye ka hai.');
+  await until(() => c.us().length === 2);
+  await quiet(c);
+  assert.equal(c.call.offers.length, 1);
+  c.call.end('test');
+});
+test('a price in any of the languages is kept when the reading model misses it', async () => {
+  const { checkResult } = await import('../server/bargain.js');
+  for (const text of ['62,000 రూపాయలు అవుతుంది sir.', '62,000 ರೂಪಾಯಿ ಆಗುತ್ತೆ.', '62,000 টাকা লাগবে।', '62,000 രൂപ ആകും.', '62,000 રૂપિયા થશે.', '62,000 ਰੁਪਏ ਲੱਗਣਗੇ।', '62,000 ଟଙ୍କା ହେବ।', '62,000 ரூபாய் ஆகும்.'])
+    assert.equal(checkResult({ first_price: null, final_price: null }, [{ who: 'shop', text }]).final_price, 62000, text);
+  const cut = [{ who: 'shop', text: '3,600 ರೂಪಾಯಿ ಆಗುತ್ತೆ.' }, { who: 'us', text: '3,250-ಗೆ ಕೊಡ್ತೀರಾ?' }, { who: 'shop', text: '3,400 ಕೊಡಿ sir.' }];
+  assert.equal(checkResult({ first_price: null, final_price: null }, cut).final_price, 3400);
+});
+test('never more than a few sentences are asked of the voice at once, and a refusal is tried again', async () => {
+  const { Voice } = await import('../server/voice/tts.js');
+  Object.assign(config, { streamVoice: 'some-voice' });
+  Object.assign(S, { streamMax: 3, streamSlow: 30 });
+  try {
+    let heard = 0;
+    await Promise.all(Array.from({ length: 12 }, () => new Voice().say('ok', 'hi-IN', () => heard++))); // two calls starting together lost their lines
+    assert.ok(heard >= 12);
+    S.streamMax = 1;
+    await Promise.all([1, 2].map(() => new Voice().say('ok', 'hi-IN', () => heard++)));
+    assert.ok(heard >= 14);
+  } finally {
+    Object.assign(config, { streamVoice: '' });
+    Object.assign(S, { streamMax: 0, streamSlow: 0 });
+  }
+});

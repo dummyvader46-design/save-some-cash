@@ -432,7 +432,7 @@ $('callpicked').onclick = async () => {
   const ids = [...picked];
   if (!canDial()) return testShops(ids);
   const names = ids.map(id => current.shops.find(s => s.id === id).name);
-  if (!confirm('Call these shops now?\n\n' + names.join('\n'))) return;
+  if (!confirm('Our AI will phone these shops now:\n\n' + names.join('\n'))) return;
   sending = true;
   updateSelection();
   try {
@@ -711,7 +711,7 @@ async function ringShops(shopIds) {
 $('callall').onclick = () => {
   const ids = toCall(hunt).slice(0, selectionLimit()).map(s => s.id);
   if (!canDial()) return testShops(ids);
-  if (confirm(`Call ${ids.length} shop${ids.length === 1 ? '' : 's'} now?`)) ringShops(ids);
+  if (confirm('Our AI will phone these shops now:\n\n' + ids.map(id => hunt.shops.find(s => s.id === id).name).join('\n'))) ringShops(ids);
 };
 
 $('playshop').onclick = () => testShops(picked.size ? [...picked] : toCall(hunt).slice(0, 3).map(s => s.id));
