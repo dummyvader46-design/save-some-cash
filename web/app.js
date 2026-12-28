@@ -122,6 +122,7 @@ async function openMap() {
   if (!map) {
     L = await import('/vendor/leaflet.js');
     map = L.map('map', { scrollWheelZoom: false }).setView([22.6, 79.5], 4);
+    new ResizeObserver(() => map.invalidateSize()).observe(map.getContainer()); // the page moves around it, and it must fill its box
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
     shopPins = L.layerGroup().addTo(map);
     map.on('zoomend', () => {

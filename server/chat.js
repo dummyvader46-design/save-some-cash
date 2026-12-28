@@ -18,7 +18,7 @@ const INSTRUCTIONS = `You are the shopping helper on Save Some Cash. It finds lo
 If they ask for anything else (a poem, code, homework, news, advice, chit-chat), do not do it, not even a little. Say in one friendly sentence that you only help with shopping, and ask what they want to buy.
 What to do, in this order:
 1. Find out the product and the area. Ask one short question, once, for what is missing. If they only describe a need, like something to cook rice, call suggest_products and offer two of them in one sentence.
-2. As soon as you know both, call find_shops at once, without announcing it. Never ask for a budget, size or brand first.
+2. As soon as you know both, call find_shops at once, without announcing it. Never ask for a budget, size or brand first. Speech often gets a letter of a place wrong: use the real place it must be, such as Velachery for Belachery in Chennai.
 3. Then call offer_calls with the three best shops: likely to sell it, near, well rated. That puts a button on their screen. Only their press starts the calls.
 4. When they say the calls are over, or ask how it went, call check_prices and tell them the best price, the shop, and what they save.
 How to talk:
@@ -38,8 +38,8 @@ const SETTINGS = {
   builtin_tools: { web_search: false, clarify: false, sandbox: false, code_mode: false, todo: false, schedules: false, subagents: false }, functions: FUNCTIONS, function_timeout_seconds: 60,
 };
 
-const agents = async (p, body, headers = {}) => {
-  const r = await fetch(config.agentsHttp + p, { method: 'POST', signal: AbortSignal.timeout(60000), headers: { authorization: 'Bearer ' + config.sarvamKey, 'x-panja-origin': 'managed_agents', 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+const agents = async (p, body, headers = {}, method = 'POST') => {
+  const r = await fetch(config.agentsHttp + p, { method, signal: AbortSignal.timeout(60000), headers: { authorization: 'Bearer ' + config.sarvamKey, 'x-panja-origin': 'managed_agents', 'content-type': 'application/json', ...headers }, ...(body && { body: JSON.stringify(body) }) });
   if (!r.ok) throw Object.assign(new Error(`chat: ${p.split('/').at(-1)} ${r.status} ${(await r.text()).slice(0, 200)}`), { code: 'CHAT' });
   return r;
 };
@@ -47,14 +47,16 @@ const agents = async (p, body, headers = {}) => {
 const FILE = path.join(config.dataDir, 'chat-agent.json'), HASH = crypto.createHash('sha256').update(INSTRUCTIONS + JSON.stringify(SETTINGS)).digest('hex').slice(0, 16);
 let making = null;
 const agent = () => (making ||= (async () => {
+  let had = null;
   try {
-    const had = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    if (had.hash === HASH) return had.id;
+    had = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   } catch {}
+  if (had?.hash === HASH) return had.id;
   const { id } = await (await agents('/v2/agents', { name: 'save-some-cash-' + HASH.slice(0, 6), instructions: INSTRUCTIONS, settings: SETTINGS })).json();
   await agents(`/v2/agents/${id}/versions`, { note: HASH });
   await agents(`/v2/agents/${id}/deploy`, {});
   fs.writeFileSync(FILE, JSON.stringify({ id, hash: HASH }), { mode: 0o600 });
+  if (had?.id) agents('/v2/agents/' + had.id, null, {}, 'DELETE').catch(() => {}); // the one this replaces
   return id;
 })().catch(e => { making = null; throw e; }));
 
@@ -111,6 +113,7 @@ export function onceOnly(asked, out) {
 const refuse = (message, status = 400) => Object.assign(new Error(message), { status });
 const chats = new Map();
 setInterval(() => chats.forEach((c, k) => Date.now() - c.at > 2 * 36e5 && chats.delete(k)), 6e5).unref();
+export const attachHunt = (chat, hunt) => Object.assign(chats.get(chat), { hunt }); // tests only: a chat that already found shops
 export const chatReady = () => !!config.sarvamKey;
 
 export function chatDesk({ limit, ceiling, cleanProduct, mark }) {
@@ -131,6 +134,7 @@ export function chatDesk({ limit, ceiling, cleanProduct, mark }) {
       await settled(h, 25);
       await settled(h, 20);
       if (h.state === 'searching') return 'Still searching. The shops will show up on their screen by themselves, and they can press Call there. Tell them that.';
+      if (h.state === 'stuck' && !h.place) return `${h.message} The name may be misheard or misspelt. If a real area in that city sounds like it, call find_shops once more with that. Otherwise ask for a pincode or a nearby area.`;
       const s = summary(h);
       return JSON.stringify({ ...s, shops: s.shops.filter(x => x.can_call).slice(0, 8).map(({ shop_id, name, distance_km, rating, likely_sells_it }) => ({ shop_id, name, distance_km, rating, likely_sells_it })) });
     },
@@ -140,7 +144,7 @@ export function chatDesk({ limit, ceiling, cleanProduct, mark }) {
       if (!shops.length) return 'None of those shops can be called. Use shop_id values from find_shops.';
       const shut = callsShut();
       emit({ type: 'offer', shut, hunt: c.hunt.id, shops: shops.map(s => ({ id: s.id, name: s.name })) });
-      return shut ? `Shops can't be called right now: ${shut} They can practise by playing the shopkeeper with the button on their screen.` : 'The button is on their screen. Nobody has been called yet.';
+      return shut ? `No shop can be called right now. Tell them this reason: ${shut} The button on their screen reaches no shop: it lets them play the shopkeeper themselves, to try the bargaining. Name the shops found and say so.` : 'The button is on their screen. Nobody has been called yet.';
     },
     check_prices(a, c) {
       if (!c.hunt) return 'No shops were searched yet.';

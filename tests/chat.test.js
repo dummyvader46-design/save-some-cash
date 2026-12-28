@@ -40,6 +40,24 @@ test('it never rings a shop by itself, whatever it asks for', async () => {
   assert.equal(r.of('offer'), undefined);
   assert.equal(T.V.dialled.length, 0);
 });
+test('outside calling hours it says so, and does not claim the button reaches a shop', async () => {
+  const hours = T.config.callHours;
+  T.config.callHours = '00:00-00:00';
+  T.S.agent = x => (Array.isArray(x) ? { say: x[0].output } : { calls: [['offer_calls', { shop_ids: ['a'] }]] });
+  const { attachHunt } = await import('../server/chat.js');
+  const { getHunt } = await import('../server/hunt.js');
+  const { HUNT } = await import('./vobiz-line.js');
+  const first = await say('hello, I want to buy a phone');
+  attachHunt(first.chat, getHunt(HUNT));
+  const r = await say('please call the first shop', { chat: first.chat });
+  T.config.callHours = hours;
+  assert.match(r.said, /No shop can be called right now/);
+  assert.ok(r.of('offer').shut);
+  const open = await say('please call the first shop now', { chat: first.chat });
+  assert.equal(open.of('offer').shut, '');
+  assert.deepEqual(open.of('offer').shops, [{ id: 'a', name: 'Shop a' }]);
+  assert.equal(T.V.dialled.length, 0, 'the button is shown, nobody is rung');
+});
 test('a search that fails is told in plain words, and the chat goes on', async () => {
   T.S.agent = x => (Array.isArray(x) ? { say: x[0].isError + ' ' + x[0].output } : { calls: [['find_shops', { product: 'https://example.com/x', area: 'Velachery, Chennai' }]] });
   const r = await say('find this link for me');
