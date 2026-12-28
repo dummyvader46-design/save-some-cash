@@ -7,8 +7,23 @@ export async function fakeSarvam() {
   const server = http.createServer(async (req, res) => {
     let s = '';
     for await (const c of req) s += c;
-    const b = JSON.parse(s || '{}');
     const json = o => (res.writeHead(200, { 'content-type': 'application/json' }), res.end(JSON.stringify(o)));
+    if (req.url === '/speech-to-text') return (f.heard ||= []).push(s), json(f.hear?.() || { transcript: 'mixer grinder', language_code: 'en-IN' });
+    const b = JSON.parse(s || '{}');
+    // Managed Agents: f.agent(text or tool results) gives { say } or { calls: [[name, arguments]] }
+    if (req.url === '/v2/agents') return (f.agents ||= []).push(b), json({ id: 'agent-1' });
+    if (/^\/v2\/agents\/agent-1\/(versions|deploy)$/.test(req.url)) return json({});
+    if (req.url === '/v1/conversations') return json({ id: 'talk-' + (f.talks = (f.talks || 0) + 1) });
+    if (req.url === '/v1/responses' || req.url.endsWith('/tool-results')) {
+      (f.asked ||= []).push(b);
+      const o = f.agent(b.message?.parts[0].text ?? b.results, b), send = x => res.write(`data: ${JSON.stringify(x)}\n\n`);
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      for (const w of (o.say || '').split(/(?<= )/)) if (w) send({ type: 'text-delta', delta: w });
+      if (o.calls) send({ type: 'data-function-call-request', data: { requestId: 'r' + f.asked.length, calls: o.calls.map(([name, args], i) => ({ toolCallId: 't' + i, name, arguments: args })) } });
+      return res.end('data: [DONE]\n\n');
+    }
+    if (req.url === '/text-lid') return json(f.lid?.(b.input) || { language_code: 'en-IN', script_code: 'Latn' });
+    if (req.url === '/v2/embeddings') return (f.embedded ||= []).push(b.input), json({ data: b.input.map((t, index) => ({ index, embedding: ['rice', 'phone', 'shoe'].map(w => (t.toLowerCase().includes(w) ? 1 : 0.01)) })) });
     if (req.url === '/v2/systemone') {
       const answers = {};
       const j = f.judge(b.state);

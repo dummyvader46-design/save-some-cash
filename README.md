@@ -6,11 +6,13 @@ Give it a product and your area. Save Some Cash finds nearby shops, talks to the
 
 ### Try it in 60 seconds
 
-On the homepage choose **Select a product** and **Try now with demo data**. Review the SPARX example, then choose **Find my shop**. To read a document instead, choose **Upload a bill, warranty card or shop quote**. Between 10 am and 8 pm IST, pick up to three shops and choose **Call selected** to have them phoned. To try it without calling anyone, choose **Play the shopkeeper yourself instead** and press **Test as shopkeeper**. Say hello, then give a price. Hang up to move on. Expand a completed conversation to translate the summary. No operator code is needed.
+Press **Just tell us what you want** and type something like “I need a mixer grinder in Jayanagar”, or press the yellow microphone and say it in any of 11 languages. The helper finds the shops and shows a **Call these shops** button. Nobody is phoned until you press it. Shops take calls between 10 am and 8 pm IST. When the calls are over, it tells you the best price and the page compares every shop side by side.
+
+Prefer a form? Choose **Try an example**, then **Find my shop**. **Read a bill or quote** reads a document. To try it without calling anyone, choose **Test as shopkeeper**, say hello and give a price. No code is needed.
 
 ![Save Some Cash search form with product, location, purchase details and price limits](docs/dashboard.png)
 
-The homepage illustrates the local shop search and bargaining steps above the search form. Choose **How it works** for a quick walkthrough. The questions below the form explain practice calls, purchases and transcript storage.
+The homepage shows an example call and the four steps as animations. Shops and prices in them are made up and labelled as examples. Size, budget, call language and distance are under **Size, budget, language and distance**.
 
 Open the homepage with `#sparx` at the end of the address to load the SPARX flip-flop example. The form stays editable. Opening the link does not start a search or a call.
 
@@ -54,12 +56,16 @@ flowchart LR
 | Bulbul v4 Flash and v3 | Speaks in all 11 languages: v4 Flash where it has a conversational voice for that language, v3 for the rest. | [Voice](server/voice/tts.js) |
 | Sarvam 105B | Turns the finished conversation into prices, stock, bill and warranty. | [Result extraction](server/hunt.js) |
 | Sarvam Dictate | Lets the buyer say what they need instead of typing it. | [Dictate route](server/index.js) |
+| Managed Agents (Sarvam 105B) | Runs the shopping helper: a chat you can type or talk to instead of filling in the form. Its tools find shops, suggest products and read results. It can offer to call shops, never start a call. | [Shopping helper](server/chat.js) |
+| Saaras v4, for clips | Hears what a visitor says to the helper, in any of the languages, and tells which one it was. | [Shopping helper](server/chat.js) |
+| Language identification | Tells the language and the letters someone typed in, so “mujhe mixer chahiye” gets Hindi back in English letters. | [Shopping helper](server/chat.js) |
+| EmbeddingGemma 2 | Matches a need, like “something to cook rice”, to products by meaning. | [Product suggestions](server/ideas.js) |
 | Token Factory (Qwen 3.8 27B) | Names a product from a photo or screenshot. | [Product photo route](server/index.js) |
 | Document AI | Reads product, price, GST and warranty from a bill, warranty card or quote. | [Document extraction](server/document.js) |
 | Mayura | Translates a shop's quote and summary into the buyer's language. | [Translation route](server/index.js) |
 | Bulbul v3 voiceover | Reads a quote aloud, to share on WhatsApp. | [Narration route](server/index.js) |
 
-A buyer can speak a request (Dictate), snap a product (Token Factory), have shops bargained with in their own language (Saaras, Prism, 105B, Bulbul), check the bill (Document AI) and read or hear the answer in any of 10 Indian languages (Mayura, Bulbul).
+A buyer can simply say what they want (Managed Agents, Saaras, language identification, EmbeddingGemma) or speak a note (Dictate), snap a product (Token Factory), have shops bargained with in their own language (Saaras, Prism, 105B, Bulbul), check the bill (Document AI) and read or hear the answer in any of 10 Indian languages (Mayura, Bulbul).
 
 ## Problem
 
@@ -151,6 +157,7 @@ See [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the
 - Default outgoing shop hours are 10 am to 8 pm IST. A shop gets at most two outbound calls in a rolling 24-hour period. A verified request to stop calling blocks that number.
 - The default allowance is 20 calls per 24 hours across the site, API and MCP, including callbacks. A visitor can have up to six shops called a day. Up to three shops can be queued or ringing. The default number of simultaneous phone calls is one on Vobiz and two on VoiceLink.
 - Browser practice defaults to eight sessions per visitor and 40 total per day. The default search allowance is 200 per day across visitors. Calls have a four-minute limit. Registered testers have separate access for their own phones.
+- The shopping helper takes up to 100 new chats a day across the site (`DAILY_CHATS`), and 30 messages a chat. It works under the same search and call limits as the website. Voice clips are sent to Sarvam to be understood and are not saved here.
 - The caller identifies itself as an AI assistant when asked. It must use actual competing quotes and ask again if a price is unclear. Check the transcript before relying on a quote.
 - Calls with shops and visitors' browser conversations are never recorded. Only tests the team starts, in the browser with a code or on their own phones, are recorded, in [recording.js](server/recording.js). Search details and transcripts are stored on the server, and the team reads them to improve the caller. An hourly cleanup removes all of it after seven days. Avoid entering payment details or personal contact information in the notes.
 
@@ -158,6 +165,6 @@ See [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the
 
 Browser comparisons run one shop at a time. Voice practice uses the microphone and one practice session per shop. Text practice uses typed prices and a rule-based buyer.
 
-Browser practice is available on the live site. The site is in test-phone mode. Real shop calling is still being tested. Check the quoted model, total and availability with the seller before buying.
+Browser practice is available on the live site. Anyone can have shops called from it, within the limits above. Check the quoted model, total and availability with the seller before buying.
 
 Practice results show the price captured from each seller, including quotes that still need a specification or budget check. The agent asks about additional charges when relevant to the item or raised in the conversation.

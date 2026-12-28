@@ -1,6 +1,7 @@
 import { nextOffer } from './offer.js';
 import { purchase } from './purchase.js';
 import { comparison } from './compare.js';
+import { startChat } from './chat.js';
 const $ = id => document.getElementById(id);
 function recordStep(service, result, lang, ms) {
   const time = new Date().toLocaleTimeString('en-IN');
@@ -34,9 +35,11 @@ async function busy(button, label, fn) {
   try { await fn(); } catch (e) { fail(e); } finally { button.disabled = false; button.textContent = was; }
 }
 
+const helper = startChat({ status: () => status, found: fromChat, ring: ids => ringShops(ids), practise: ids => testShops(ids) });
 api('/api/status').then(s => {
   status = s;
   drawLangs();
+  helper.ready();
 }).catch(fail);
 // the calling hours open and close, and the day's calls run out, while the page stays open
 setInterval(() => document.hidden || api('/api/status').then(s => {
@@ -346,11 +349,38 @@ async function readProduct() {
       applyMaximum();
     }
   }
+  showProduct();
+}
+function showProduct() {
   $('name').value = product.name;
   $('name').title = product.title;
   $('photo').hidden = !product.image;
   if (product.image) $('photo').src = product.image;
   $('online').textContent = product.onlinePrice ? `${product.source} price: ${inr(product.onlinePrice)}` : 'No online price yet, so it will bargain without one.';
+}
+// the helper found shops: the form and the page show the same search, so everything after it works as if they had typed it
+function fromChat({ hunt: h, input, area }) {
+  if (session?.active) return;
+  clearTimeout(productLookup);
+  clearTimeout(typing);
+  asked++;
+  closeList();
+  $('input').value = input;
+  invalidateProduct();
+  product = h.product;
+  purchaseFor = loadedInput = input;
+  $('area').value = area;
+  spot = null;
+  $('radius').value = '5';
+  $('lang').value = '';
+  $('dictation').textContent = '';
+  $('notes').value = h.preferences?.notes || '';
+  $('budget-max').value = h.preferences?.max || '';
+  $('budget-below').value = h.preferences?.below || '';
+  showProduct();
+  follow(h);
+  openMap().catch(() => {});
+  $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 async function startCurrent(path, body) {
   const stamp = revision;
@@ -570,6 +600,7 @@ function drawComparison() {
   box.dataset.key = key;
   box.replaceChildren(comparison(shops, { online, bestId, key: round?.key || hunt.id }));
   box.hidden = false;
+  if (fresh && !round) helper.callsOver(hunt.id);
   if (fresh) box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 }
 function offerCard(item, offers, best, practice) {
@@ -1048,7 +1079,8 @@ function completeShop(r, result) {
 
 // Opening a saved example fills the form only. The buyer starts the search.
 function chooseProductMode(upload) {
-  $('form').hidden = $('demoRow').hidden = upload;
+  $('form').hidden = $('demoRow').hidden = $('practice').hidden = $('selectBill').hidden = upload;
+  $('selectProduct').hidden = !upload;
   $('bill').hidden = !upload;
   $('selectProduct').setAttribute('aria-pressed', String(!upload));
   $('selectBill').setAttribute('aria-pressed', String(upload));
@@ -1059,7 +1091,8 @@ $('selectBill').onclick = () => chooseProductMode(true);
 $('sample').onclick = () => {
   if (session?.active) return $('talk').scrollIntoView({ block: 'center' });
   fillSparx();
-  $('demoFeedback').textContent = 'SPARX details loaded. Review them, then choose Find my shop.';
+  $('more').open = true;
+  $('demoFeedback').textContent = 'Example filled in. Press Find my shop.';
   $('find').scrollIntoView({block:'nearest', behavior:'smooth'});
 };
 

@@ -55,7 +55,7 @@ export const TOOLS = [
   },
 ];
 
-const summary = h => {
+export const summary = h => {
   const v = view(h);
   return {
     search_id: v.id, state: v.state, message: v.message, product: v.product.name, online_price: v.product.onlinePrice, area: v.place?.label || '', language: LANGS[v.lang]?.name || '',
@@ -64,7 +64,7 @@ const summary = h => {
   };
 };
 const search = i => getHunt(String(i || '')) || (() => { throw fail('That search is gone. Start a new one with find_shops.', 404); })();
-const settled = (h, seconds) => new Promise(done => {
+export const settled = (h, seconds) => new Promise(done => {
   const over = () => !['searching', 'calling'].includes(h.state);
   if (over() || !(seconds > 0)) return done();
   const end = () => (clearTimeout(t), h.off('change', look), done());

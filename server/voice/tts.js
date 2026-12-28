@@ -80,6 +80,20 @@ async function streamOnce(text, lang, push, signal) {
   }
 }
 
+// the chat's voice, in full quality for a browser. It waits its turn behind live calls
+export async function speech(text, lang) {
+  await turn(false);
+  try {
+    const r = await fetch(`${config.sarvamHttp}/text-to-speech/stream`, {
+      method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'api-subscription-key': config.sarvamKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ text, language_code: lang, model: config.streamVoice, speaker: SPEAKER, speech_sample_rate: 24000, output_audio_codec: 'wav' }),
+    });
+    if (!r.ok) throw Object.assign(new Error(`voice ${r.status}`), { code: 'VOICE' });
+    return Buffer.from(await r.arrayBuffer());
+  } finally {
+    next();
+  }
+}
 // One Voice per call. Sarvam: sockets stay open between sentences, each says one sentence at a time.
 export class Voice {
   constructor() {

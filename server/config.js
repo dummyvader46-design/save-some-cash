@@ -28,6 +28,8 @@ export const config = {
   sarvamKey: E.SARVAM_API_KEY || '',
   sarvamHttp: E.SARVAM_HTTP || 'https://api.sarvam.ai',
   sarvamWs: E.SARVAM_WS || 'wss://api.sarvam.ai',
+  agentsHttp: E.SARVAM_AGENTS_HTTP || (TESTING ? E.SARVAM_HTTP || 'http://127.0.0.1:9' : 'https://chat.sarvamclaw.sarvam.ai'), // Sarvam Managed Agents: the chat
+  dailyChats: +(E.DAILY_CHATS || 100), // new chats a day, all visitors together
   replyModel: 'sarvam-105b-conversations', // made for live talk: no thinking pause
   readModel: 'sarvam-105b', // reads the finished call
   judgeModel: 'sarvam-prism',

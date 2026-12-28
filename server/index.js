@@ -12,6 +12,8 @@ import { preferences } from './preferences.js';
 import { createHunt, getHunt, busyHunts, view, callShops, callsShut, practise, practiceHunt, pickedUp, expected, incoming, missed } from './hunt.js';
 import { wake } from './voice/tts.js';
 import { agentTools, mcp, openapi } from './agents.js';
+import { chatDesk, chatReady } from './chat.js';
+import { remember } from './ideas.js';
 import { whoRan } from './github.js';
 import { serveTape } from './recording.js';
 import { attach, goodKey, vobizSays, vobizSound } from './phone.js';
@@ -90,7 +92,7 @@ const caller = code => {
 };
 
 const routes = {
-  'GET /api/status': () => ({ voice: voiceReady(), phone: phoneReady(), test: !!config.testPhone, shut: callsShut(), languages: Object.entries(LANGS).map(([code, l]) => ({ code, name: l.name })) }),
+  'GET /api/status': () => ({ voice: voiceReady(), phone: phoneReady(), test: !!config.testPhone, shut: callsShut(), chat: chatReady(), speaks: !!config.streamVoice, languages: Object.entries(LANGS).map(([code, l]) => ({ code, name: l.name })) }),
   'GET /api/places': async req => {
     limit(req, 'places', 400);
     return (await suggest(new URL(req.url, 'http://x').searchParams.get('q'))).map(withLangs);
@@ -100,7 +102,9 @@ const routes = {
     const q = new URL(req.url, 'http://x').searchParams;
     return withLangs(await placeAt(q.get('lat'), q.get('lng')));
   },
-  'POST /api/product': async req => (limit(req, 'product', 40), lookUpProduct((await body(req)).input)),
+  'POST /api/product': async req => (limit(req, 'product', 40), lookUpProduct((await body(req)).input).then(p => (p.source !== 'typed' && remember(p.name), p))),
+  'POST /api/hear': async req => desk.hear(req, JSON.parse(await text(req, 2000000))),
+  'POST /api/say': async req => desk.say(req, await body(req)),
   'POST /api/hunts': async req => {
     limit(req, 'hunt', 12);
     const b = await body(req);
@@ -236,6 +240,7 @@ function cleanProduct(p = {}) {
 }
 
 const agentCall = agentTools({ limit, ceiling, cleanProduct, caller, ringFor });
+const desk = chatDesk({ limit, ceiling, cleanProduct, mark });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -275,6 +280,19 @@ const server = http.createServer(async (req, res) => {
       h.on('change', push);
       const beat = setInterval(() => res.write(': \n\n'), 20000);
       return req.on('close', () => (watching--, h.off('change', push), clearInterval(beat), clearTimeout(t)));
+    }
+    // the chat: one line of JSON for each thing that happens, as it happens
+    if (url.pathname === '/api/chat' && req.method === 'POST') {
+      const b = await body(req), out = o => {
+        if (!res.headersSent) res.writeHead(200, { ...HEADERS, 'content-type': 'application/x-ndjson', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
+        res.write(JSON.stringify(o) + '\n');
+      };
+      await desk.talk(req, b, out).catch(e => {
+        if (!res.headersSent) throw e;
+        log('chat:', e.message.slice(0, 200));
+        out({ type: 'error', text: 'I lost my train of thought. Try that once more.' });
+      });
+      return res.end();
     }
     if (url.pathname.startsWith('/api/')) {
       const m = url.pathname.match(/^\/api\/hunts\/([\w-]+)(\/\w+)$/);

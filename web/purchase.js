@@ -77,9 +77,11 @@ export function purchase() {
   const values = { notes: notes.value.trim() };
   for (const key of ['max', 'below']) {
     const input = field('budget-' + key);
+    if (!input.checkValidity()) field('more').open = true; // it can't point at a field that is folded away
     if (!input.reportValidity()) throw new Error('Check your price limits.');
     if (input.value) values[key] = Number(input.value);
   }
+  if (values.max && values.below >= values.max) field('more').open = true;
   if (values.max && values.below >= values.max) throw new Error('Target price must be lower than the maximum price.');
   return values;
 }
