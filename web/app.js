@@ -1,5 +1,6 @@
 import { nextOffer } from './offer.js';
 import { purchase } from './purchase.js';
+import { comparison } from './compare.js';
 const $ = id => document.getElementById(id);
 function recordStep(service, result, lang, ms) {
   const time = new Date().toLocaleTimeString('en-IN');
@@ -11,6 +12,7 @@ function recordStep(service, result, lang, ms) {
 document.addEventListener('dictated', event => recordStep('Sarvam Dictate', 'Requirements entered', event.detail.lang, event.detail.ms));
 const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
+let watched = false; // calls went on while this page was open, so the table is news
 let status = {}, product = null, hunt = null, open = null, events = null, page = 0;
 
 const TEAM = location.hash === '#team'; // our own people type their code here, and the visitors' limits don't apply to them
@@ -542,10 +544,33 @@ function show(h) {
   const unlikely = callable.filter(s => s.fits === false).length;
   $('callnote').textContent = !canDial() ? `${status.shut || ''} Until then, play the shopkeeper yourself: no phone calls.`.trim()
     : status.test ? 'Test mode: calls ring the test phone.' : 'Our AI phones these shops for real, up to 3 at a time. You can read along live.';
+  if (h.shops.some(s => !s.practice && BUSY.includes(s.state))) watched = true;
   drawShops(h);
   drawLines();
+  drawComparison();
   if (found && list.some(mapped) && !map) openMap().catch(() => fail(new Error('Map unavailable. You can still use the shop list.')));
   if (found) map?.invalidateSize();
+}
+// The table comes up when the last call of a round is over, for shops phoned and for practice alike
+function drawComparison() {
+  const round = session && !session.active && session.history.length ? session : null;
+  const called = (hunt?.shops || []).filter(s => !s.practice && (s.result || s.state === 'no answer' || s.state === 'skipped'));
+  const ready = round || (!session?.active && called.length && !hunt.shops.some(s => BUSY.includes(s.state)));
+  const box = $('compare');
+  if (!ready) { box.hidden = true; box.dataset.key = ''; return; }
+  const matches = s => s.result?.in_stock === 'yes' && (!s.assessment || s.assessment === 'Below deal price');
+  const shops = round ? round.history.map((s, i) => ({ id: 'practice-' + i, name: s.name, result: s.result, matched: !!s.price, lines: s.lines }))
+    : called.map(s => ({ id: s.id, name: s.name, result: s.result, matched: matches(s), lines: s.lines, why: s.result ? '' : detail(s) }));
+  const bestId = round ? shops.find((s, i) => round.best && round.history[i].price === round.best.price)?.id : hunt.best?.shopId;
+  const online = (round ? round.item : hunt.product)?.onlinePrice;
+  const key = JSON.stringify([round?.key || hunt.id, bestId, online, shops]);
+  if (box.dataset.key === key) return;
+  const fresh = box.hidden && watched;
+  watched = false;
+  box.dataset.key = key;
+  box.replaceChildren(comparison(shops, { online, bestId, key: round?.key || hunt.id }));
+  box.hidden = false;
+  if (fresh) box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 }
 function offerCard(item, offers, best, practice) {
   const card = el('details', 'quote-tools');
@@ -843,6 +868,7 @@ function resetPractice() {
   session = null;
   hangUp();
   $('round').hidden = $('roundButtons').hidden = $('quoteForm').hidden = true;
+  $('compare').hidden = true;
 }
 
 function phase(label) {
@@ -1014,6 +1040,8 @@ function completeShop(r, result) {
       phase('Complete');
       r.lines = [];
       renderPractice();
+      watched = true;
+      drawComparison();
     }
   }, 700);
 }
