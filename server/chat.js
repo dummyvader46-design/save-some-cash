@@ -93,18 +93,19 @@ async function languageOf(text) {
   }
 }
 
-// The model sometimes says a line twice, or repeats the person's own words first. This passes each line on once.
+// The model sometimes says a sentence twice, or repeats the person's own words first. This passes each sentence on once, a line at a time.
 export function onceOnly(asked, out) {
   const words = t => new Set(t.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []), said = [words(asked)];
   const same = (a, b) => a.size > 2 && b.size > 2 && [...a].filter(w => b.has(w)).length / Math.max(a.size, b.size) >= 0.7;
   let line = '', any = false;
   const pass = () => {
-    const w = words(line);
-    if (w.size && !said.some(x => same(x, w))) {
-      out((any ? '\n' : '') + line.trim());
-      any = true;
-      said.push(w);
-    }
+    const fresh = line.trim().split(/(?<=[.?!।])\s+/).filter(s => {
+      const w = words(s), keep = w.size && !said.some(x => same(x, w));
+      if (keep) said.push(w);
+      return keep;
+    });
+    if (fresh.length) out((any ? '\n' : '') + fresh.join(' '));
+    any ||= fresh.length > 0;
     line = '';
   };
   return { add(t) { for (const part of t.split(/(\n)/)) part === '\n' ? pass() : (line += part); }, end: pass };

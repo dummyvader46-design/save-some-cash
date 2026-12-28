@@ -32,6 +32,10 @@ test('a line said twice, or the person’s own words said back, are left out', a
   T.S.agent = () => ({ say: 'I need a mixer in Anna Nagar Chennai.\niPhone 17 ke liye aap kis area mein hain?\niPhone 17 ke liye aap kis area mein hain?\nThank you.' });
   assert.equal((await say('I need a mixer in Anna Nagar, Chennai')).said, 'iPhone 17 ke liye aap kis area mein hain?\nThank you.');
 });
+test('the request said back at the start of a longer line is left out too', async () => {
+  T.S.agent = () => ({ say: 'Mujhe mixer grinder chahiye Jayanagar Bangalore mein. Sarathy Kitchenware 0.3 km door hai. Main aur dhoondh sakta hoon.' });
+  assert.equal((await say('mujhe mixer grinder chahiye, Jayanagar Bangalore mein')).said, 'Sarathy Kitchenware 0.3 km door hai. Main aur dhoondh sakta hoon.');
+});
 test('it never rings a shop by itself, whatever it asks for', async () => {
   T.S.agent = x => (Array.isArray(x) ? { say: JSON.stringify(x) } : { calls: [['call_shops', { shop_ids: ['a'] }], ['constructor', {}], ['offer_calls', { shop_ids: ['a'] }]] });
   const r = await say('call them all now please');
