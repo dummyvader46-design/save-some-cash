@@ -144,7 +144,7 @@ export function chatDesk({ limit, ceiling, cleanProduct, mark }) {
       if (!shops.length) return 'None of those shops can be called. Use shop_id values from find_shops.';
       const shut = callsShut();
       emit({ type: 'offer', shut, hunt: c.hunt.id, shops: shops.map(s => ({ id: s.id, name: s.name })) });
-      return shut ? `No shop can be called right now. Tell them this reason: ${shut} The button on their screen reaches no shop: it lets them play the shopkeeper themselves, to try the bargaining. Name the shops found and say so.` : 'The button is on their screen. Nobody has been called yet.';
+      return shut ? `No shop can be called right now. ${shut} Tell them only the shops you found and when to come back to have them called. Do not mention any button.` : 'The button is on their screen. Nobody has been called yet.';
     },
     check_prices(a, c) {
       if (!c.hunt) return 'No shops were searched yet.';
