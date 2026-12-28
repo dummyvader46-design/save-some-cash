@@ -45,6 +45,7 @@ export const config = {
   testPhone: E.TEST_PHONE || '',
   testers: readTesters(E.TESTERS || ''), // their codes ring their own phone, never a shop
   dailyCallCap: +(E.DAILY_CALL_CAP || 20), // website, API and MCP together; testers' own calls don't count
+  callsEach: +(E.CALLS_EACH || 6), // of those, shops one visitor may pick in a day, so one person can't use them all up
   shopsAtOnce: +(E.SHOPS_AT_ONCE || 3), // being rung or waiting their turn, whole site
   githubRepo: 'dummyvader46-design/save-some-cash', // its collaborators can start test calls
   githubKeys: E.GITHUB_KEYS_URL || 'https://token.actions.githubusercontent.com/.well-known/jwks',

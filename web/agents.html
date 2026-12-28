@@ -29,7 +29,7 @@
   <h2>What it can do</h2>
   <dl>
     <dt>find_shops</dt><dd>Give it a product, or an Amazon or Flipkart link, and an area. It returns the shops nearby.</dd>
-    <dt>call_shops</dt><dd>Rings the shops you pick and bargains in their language. Needs an access key.</dd>
+    <dt>call_shops</dt><dd>Rings the shops you pick and bargains in their language, from 10 AM to 8 PM IST. No key needed.</dd>
     <dt>get_search</dt><dd>How the calls are going, every price given, and the best one.</dd>
     <dt>get_conversation</dt><dd>Every word of a call.</dd>
     <dt>list_calls</dt><dd>For the team, with a code: the calls of the last 7 days, to learn from.</dd>
@@ -40,7 +40,7 @@
   <pre><code id="curl"></code></pre>
 
   <h2>Access keys</h2>
-  <p>Finding shops is free and needs no key, up to a daily limit. Ringing real shops needs a key, sent as <code>Authorization: Bearer your-key</code>. Put it in your app's secret or header setting, not in the chat.</p>
+  <p>Finding shops and having them called is free and needs no key, up to a daily limit. Shops are called from 10 AM to 8 PM IST. <code>list_calls</code> is for our team and needs a key, sent as <code>Authorization: Bearer your-key</code>. Put it in your app's secret or header setting, not in the chat.</p>
 </main>
 <footer>Calls are made by an AI assistant, which says so when asked. It only quotes prices it has really seen or been given.</footer>
 <script type="module" src="/agents.js"></script>

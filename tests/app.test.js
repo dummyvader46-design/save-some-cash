@@ -86,7 +86,7 @@ test('play the shopkeeper', async () => {
   ws.close();
   await until(async () => (await hunt()).shops.find(s => s.id === 'you')?.state === 'done');
 });
-test('other AI agents: old and new MCP clients, plain JSON, and no ringing without the key', async () => {
+test('other AI agents: old and new MCP clients, plain JSON, and no ringing with a wrong key', async () => {
   const id = 'abcdefghijkl';
   const old = (method, params, h) => post('/mcp', { jsonrpc: '2.0', id: 1, method, params }, h).then(r => r.json());
   assert.equal((await old('initialize', { protocolVersion: '2025-06-18' })).result.protocolVersion, '2025-06-18');
@@ -104,7 +104,7 @@ test('other AI agents: old and new MCP clients, plain JSON, and no ringing witho
   assert.equal((await fetch(base + '/mcp')).status, 405);
   assert.equal((await post('/mcp', { jsonrpc: '2.0', id: 1, method: 'ping' }, { origin: 'https://evil.example' })).status, 403);
   const n = C.dialled.length, ring = { search_id: id, shop_ids: ['d'] };
-  assert.equal((await old('tools/call', { name: 'call_shops', arguments: ring })).result.isError, true);
+  assert.equal((await old('tools/call', { name: 'call_shops', arguments: { ...ring, test: true } })).result.isError, true); // no key: never a test call
   assert.equal((await post('/api/v1/call_shops', ring, { authorization: 'Bearer wrong' })).status, 401);
   assert.equal(C.dialled.length, n);
   assert.equal((await (await post('/api/v1/call_shops', ring, { authorization: 'Bearer open' })).json()).state, 'calling');

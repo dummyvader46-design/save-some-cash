@@ -36,6 +36,12 @@ api('/api/status').then(s => {
   status = s;
   drawLangs();
 }).catch(fail);
+// the calling hours open and close, and the day's calls run out, while the page stays open
+setInterval(() => document.hidden || api('/api/status').then(s => {
+  const changed = s.shut !== status.shut;
+  status = s;
+  if (changed && hunt) show(hunt);
+}).catch(() => {}), 60000);
 // what is spoken there: the local language first, then Hindi and English. Every language until we know where.
 function drawLangs() {
   const names = Object.fromEntries((status.languages || []).map(l => [l.code, l.name]));
@@ -470,7 +476,7 @@ function shopRow(s, win, number) {
       const c = el('button', 'callone', BUSY.includes(s.state) ? 'Calling…' : 'Call');
       c.disabled = sending || BUSY.includes(s.state);
       c.setAttribute('aria-label', c.textContent + ' · ' + s.name);
-      c.onclick = e => { e.stopPropagation(); open = s.id; ringShops([s.id]); };
+      c.onclick = e => { e.stopPropagation(); if (canDial() && !confirm(`Call ${s.name} now?\n\nOur AI will phone this shop.`)) return; open = s.id; ringShops([s.id]); };
       row.append(c);
     }
   }
@@ -530,11 +536,12 @@ function show(h) {
   $('callbar').hidden = !callable.length;
   $('found').textContent = `${list.length} shops with phone numbers`;
   $('codebox').hidden = !TEAM;
+  $('playshop').hidden = !canDial() || !rest.length;
   $('callall').disabled = sending || !rest.length || h.state === 'calling';
   $('callall').textContent = rest.length > 1 ? 'Call ' + rest.length + ' shops' : 'Call';
   const unlikely = callable.filter(s => s.fits === false).length;
-  $('callnote').textContent = !canDial() ? 'Browser test · You play each shopkeeper in turn. No phone calls.'
-    : status.test ? 'Test mode: calls ring the test phone.' : 'These calls ring real shops.';
+  $('callnote').textContent = !canDial() ? `${status.shut || ''} Until then, play the shopkeeper yourself: no phone calls.`.trim()
+    : status.test ? 'Test mode: calls ring the test phone.' : 'Our AI phones these shops for real, up to 3 at a time. You can read along live.';
   drawShops(h);
   drawLines();
   if (found && list.some(mapped) && !map) openMap().catch(() => fail(new Error('Map unavailable. You can still use the shop list.')));
@@ -695,10 +702,9 @@ function drawLines() {
 async function ringShops(shopIds) {
   fail();
   if (!canDial()) return testShops(shopIds);
-  if (!$('code').value) { $('code').focus(); return fail(new Error('Enter the operator code first. Calls ring real shops.')); }
   try {
     if ($('name').value.trim() !== hunt.product.name) throw new Error('The product name changed. Update the product field and find shops again before calling.');
-    await api(`/api/hunts/${hunt.id}/call`, { preferences: purchase(), shopIds, code: $('code').value, name: hunt.product.name });
+    await api(`/api/hunts/${hunt.id}/call`, { preferences: purchase(), shopIds, code: TEAM ? $('code').value.trim() : '', name: hunt.product.name });
     return true;
   } catch (e) { fail(e); $('error').scrollIntoView({ block: 'center' }); }
 }
@@ -707,6 +713,8 @@ $('callall').onclick = () => {
   if (!canDial()) return testShops(ids);
   if (confirm(`Call ${ids.length} shop${ids.length === 1 ? '' : 's'} now?`)) ringShops(ids);
 };
+
+$('playshop').onclick = () => testShops(picked.size ? [...picked] : toCall(hunt).slice(0, 3).map(s => s.id));
 
 // ---- talk to it from the browser ----
 let hangUp = () => {};
@@ -796,7 +804,7 @@ async function talk(shopId = "", round = null) {
 $('explain').onclick = () => $('guide').showModal();
 
 function canDial() {
-  return TEAM && status.phone && !!$('code').value.trim();
+  return !!status.phone && !status.shut;
 }
 
 function testShops(ids, item = hunt?.product) {

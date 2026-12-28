@@ -266,8 +266,18 @@ const ist = () => new Date(Date.now() + 5.5 * 36e5);
 // testers ring only themselves, as often as they like: theirs don't count either
 const byTester = c => !!c.by?.startsWith('tester:');
 const todaysCalls = (strangers = false) => ledger.calls.filter(c => Date.now() - c.at < 864e5 && !!c.stranger === strangers && !byTester(c));
+const minutes = t => t.split(':').reduce((h, m) => h * 60 + +m, 0);
+const clock = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h % 24 < 12 ? 'AM' : 'PM'}`; };
+// Why nobody can ring a shop right now, or ''
+export function callsShut(now = ist()) {
+  const hours = config.callHours.split('-'), [from, to] = hours.map(minutes), min = now.getUTCHours() * 60 + now.getUTCMinutes();
+  if (!phoneReady()) return 'The phone line is not connected right now.';
+  if (!config.testPhone && (min < from || min >= to)) return `Shops can be called from ${clock(hours[0])} to ${clock(hours[1])} IST.`;
+  if (todaysCalls().length >= config.dailyCallCap) return "Today's shop calls are used up. Come back tomorrow.";
+  return '';
+}
 export function mayCall(number, test = !!config.testPhone, now = ist(), tester = false) {
-  const [from, to] = config.callHours.split('-').map(t => t.split(':').reduce((h, m) => h * 60 + +m, 0));
+  const [from, to] = config.callHours.split('-').map(minutes);
   const min = now.getUTCHours() * 60 + now.getUTCMinutes();
   if (!test && (min < from || min >= to)) return `Shops are only rung between ${config.callHours.replace('-', ' and ')} IST.`;
   if (!test && ledger.never.includes(number)) return 'This shop asked not to be called.';
@@ -379,6 +389,8 @@ export async function callShops(h, shopIds, tester) {
   if (tester && list.length > 1) throw new Error('A test call is for one shop at a time. Pick one.');
   if (tester && (list[0].by === 'shop' || (list[0].result && !list[0].by))) throw new Error('This shop was already rung for real. Test with another one.');
   if (!tester) {
+    const shut = callsShut();
+    if (shut) throw new Error(shut);
     for (const s of inHand) if (!BUSY.includes(s.state)) inHand.delete(s);
     if (inHand.size + list.length > config.shopsAtOnce) throw new Error(`Up to ${config.shopsAtOnce} shops at a time. Pick fewer, or wait for the calls going on now.`);
     for (const s of list) inHand.add(s);

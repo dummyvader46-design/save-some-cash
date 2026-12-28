@@ -9,7 +9,7 @@ import { lookUpProduct, isGenericTitle } from './product.js';
 import { suggest, placeAt, inIndia } from './places.js';
 import { LANGS, languagesFor } from './languages.js';
 import { preferences } from './preferences.js';
-import { createHunt, getHunt, busyHunts, view, callShops, practise, practiceHunt, pickedUp, expected, incoming, missed } from './hunt.js';
+import { createHunt, getHunt, busyHunts, view, callShops, callsShut, practise, practiceHunt, pickedUp, expected, incoming, missed } from './hunt.js';
 import { wake } from './voice/tts.js';
 import { agentTools, mcp, openapi } from './agents.js';
 import { whoRan } from './github.js';
@@ -66,6 +66,19 @@ const body = async req => {
   return o && typeof o === 'object' ? o : {};
 };
 const huntOr404 = i => getHunt(i) || (() => { throw Object.assign(new Error('That search is gone. Start a new one.'), { status: 404 }); })();
+// Anyone may have shops rung, a few each day; the whole site's daily limit, the hours and the lines are callShops' business
+function visitorCalls(req, n) {
+  const k = `shops|${ip(req)}`, now = Date.now(), had = (hits.get(k) || []).filter(t => now - t < 864e5);
+  if (had.length + n > config.callsEach) throw Object.assign(new Error(had.length < config.callsEach ? `You can have ${config.callsEach - had.length} more called today. Pick fewer.` : `You have had ${config.callsEach} shops called today. Come back tomorrow.`), { status: 429 });
+  return () => hits.set(k, [...had, ...Array(n).fill(now)]);
+}
+// who: {} the operator, { tester } rings only their own phone, null a visitor
+async function ringFor(req, who, h, shopIds) {
+  const ids = [...new Set([].concat(shopIds || []).map(String))];
+  const spent = who ? () => {} : visitorCalls(req, ids.length);
+  await started(callShops(h, ids, who?.tester)); // a refusal is thrown here and costs them nothing
+  spent();
+}
 const passes = new Map(); // a code for one GitHub run, for as long as its call can take
 // whose code is it? null: nobody's. A tester's code only ever rings that tester's own phone
 const caller = code => {
@@ -77,7 +90,7 @@ const caller = code => {
 };
 
 const routes = {
-  'GET /api/status': () => ({ voice: voiceReady(), phone: phoneReady(), test: !!config.testPhone, languages: Object.entries(LANGS).map(([code, l]) => ({ code, name: l.name })) }),
+  'GET /api/status': () => ({ voice: voiceReady(), phone: phoneReady(), test: !!config.testPhone, shut: callsShut(), languages: Object.entries(LANGS).map(([code, l]) => ({ code, name: l.name })) }),
   'GET /api/places': async req => {
     limit(req, 'places', 400);
     return (await suggest(new URL(req.url, 'http://x').searchParams.get('q'))).map(withLangs);
@@ -195,14 +208,14 @@ const routes = {
   },
   'POST /api/hunts/:id/call': async (req, i) => {
     limit(req, 'call', 60);
-    const b = await body(req), h = huntOr404(i), who = caller(b.code);
-    if (!who) throw Object.assign(new Error('Real calls need the operator code. You can still play the shopkeeper yourself.'), { status: 403 });
+    const b = await body(req), h = huntOr404(i), who = b.code ? caller(b.code) : null;
+    if (b.code && !who) throw Object.assign(new Error('That code is not right. Leave it empty to call as a visitor.'), { status: 403 }); // never ring a shop for someone who meant to test
     const name = String(b.name || '').replace(/[\p{C}\s<>{}[\]]+/gu, ' ').trim().slice(0, 80);
     if (b.preferences && JSON.stringify(preferences(b.preferences)) !== JSON.stringify(h.preferences || { notes: '' })) {
       throw new Error('Purchase details changed. Find shops again before calling so all quotes use the same requirements.');
     }
     if (name) h.product.name = name; // they may have corrected what we ask for
-    await started(callShops(h, [].concat(b.shopIds || []), who.tester));
+    await ringFor(req, who, h, b.shopIds);
     return { ok: true };
   },
 };
@@ -222,7 +235,7 @@ function cleanProduct(p = {}) {
   return { title, name, onlinePrice: n > 0 && n < 1e7 ? n : null, image: /^https:/.test(p.image) ? String(p.image).slice(0, 500) : '', source: ['Amazon', 'Flipkart'].includes(p.source) ? p.source : 'typed' };
 }
 
-const agentCall = agentTools({ limit, ceiling, cleanProduct, caller, started });
+const agentCall = agentTools({ limit, ceiling, cleanProduct, caller, ringFor });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');

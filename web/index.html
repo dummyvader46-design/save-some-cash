@@ -20,7 +20,7 @@
 <dialog id="guide" aria-labelledby="guideTitle">
   <form method="dialog"><button aria-label="Close" autofocus>×</button></form>
   <h2 id="guideTitle">How it works</h2>
-  <ol><li>Enter a product and your area. Add the sizes, features or prices you care about.</li><li>Pick nearby shops to call with an operator code, or play the shopkeeper in your browser. The caller asks about stock and negotiates a price.</li><li>Compare quotes and read each conversation. You decide whether to buy.</li></ol>
+  <ol><li>Enter a product and your area. Add the sizes, features or prices you care about.</li><li>Pick up to 3 nearby shops and our AI phones them, from 10 AM to 8 PM IST. It asks about stock and negotiates a price. You can also play the shopkeeper in your browser.</li><li>Compare quotes and read each conversation. You decide whether to buy.</li></ol>
 </dialog>
 <main>
   <section class="ask">
@@ -143,6 +143,7 @@
           <h2 id="found"></h2>
           <label id="codebox" hidden>Team access code <input id="code" type="password" autocomplete="off"></label>
           <button class="main" id="callall"></button>
+          <button type="button" class="link" id="playshop" hidden>Play the shopkeeper yourself instead</button>
           <p id="callnote" class="small"></p>
         </div>
         <div id="selection" hidden>
@@ -179,7 +180,7 @@
   <section class="faq" aria-labelledby="faq-title">
     <h2 id="faq-title">Before you call</h2>
     <details><summary>Can I try it without calling a shop?</summary><p>Yes. Enter a product, choose Test as shopkeeper and allow microphone access. Answer as the shopkeeper and try giving different prices for two sizes.</p></details>
-    <details><summary>Who gets called?</summary><p>Check the selected shops and the phone status above the list before confirming. In test mode, calls go to the test phone. Real shop calls require an operator code and are still being tested.</p></details>
+    <details><summary>Who gets called?</summary><p>The shops you pick, on their listed numbers, after you confirm. Calls go out from 10 AM to 8 PM IST. You can have up to 6 shops called a day, and there is a daily limit for the whole site.</p></details>
     <details><summary>Will the assistant buy anything?</summary><p>No. Compare the quotes and check the transcript for the exact model, size and terms. You decide whether to buy.</p></details>
     <details><summary>What happens to the conversation?</summary><p>The app streams audio without saving a recording. Written conversations stay on the server for seven days. The assistant identifies itself as AI when asked.</p></details>
   </section>

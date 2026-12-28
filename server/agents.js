@@ -1,10 +1,10 @@
 // The same product for other people's AI agents: five tools, served over MCP (/mcp) and as plain JSON (/api/v1/<tool>).
-// Searching is open, within the site's daily limits. Ringing shops needs the operator code, sent as "Authorization: Bearer <code>". So does
-// looking back over past calls, which only the team may do.
+// Searching and ringing shops are open, within the site's daily limits. Looking back over past calls is for the team, with a code sent as
+// "Authorization: Bearer <code>".
 import { config, friendly, phoneReady } from './config.js';
 import { lookUpProduct } from './product.js';
 import { LANGS } from './languages.js';
-import { createHunt, getHunt, view, callShops, pastCalls } from './hunt.js';
+import { createHunt, getHunt, view, pastCalls } from './hunt.js';
 import { linkTo } from './recording.js';
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -37,7 +37,7 @@ export const TOOLS = [
   },
   {
     name: 'call_shops', title: 'Ring shops and bargain',
-    description: `Phones up to ${config.shopsAtOnce} real shops and bargains for the product, then rings the runner-up back with the best price. This disturbs real people, so show the user the shops and get their yes first. Needs an access key. With a tester's key it rings only that tester's own phone, one shop per request. Returns at once; follow it with get_search.`,
+    description: `Phones up to ${config.shopsAtOnce} real shops and bargains for the product, then rings the runner-up back with the best price. This disturbs real people, so show the user the shops and get their yes first. Shops can be rung from 10 am to 8 pm IST, and there is a daily limit. No key needed. With a tester's key it rings only that tester's own phone, one shop per request. Returns at once; follow it with get_search.`,
     inputSchema: { type: 'object', required: ['search_id', 'shop_ids'], properties: { search_id, shop_ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: config.shopsAtOnce, description: `shop_id values from the search, up to ${config.shopsAtOnce} at a time` }, test: { type: 'boolean', description: 'true: refuse unless the key is a tester\'s, so no real shop can ring' } } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   },
@@ -74,8 +74,8 @@ const settled = (h, seconds) => new Promise(done => {
   h.on('change', look);
 });
 
-// limit, ceiling, cleanProduct, caller and started are the site's own rules: agents get no way round them
-export function agentTools({ limit, ceiling, cleanProduct, caller, started }) {
+// limit, ceiling, cleanProduct, caller and ringFor are the site's own rules: agents get no way round them
+export function agentTools({ limit, ceiling, cleanProduct, caller, ringFor }) {
   const key = req => caller(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
   const site = req => (config.publicHost ? `https://${config.publicHost}` : `http://${req.headers.host}`);
   const run = {
@@ -100,12 +100,12 @@ export function agentTools({ limit, ceiling, cleanProduct, caller, started }) {
     async call_shops(a, req) {
       limit(req, 'call', 60);
       const who = key(req);
-      if (!who) throw fail('Ringing real shops needs an access key, sent as "Authorization: Bearer <key>". Searching works without one.', 401);
+      if (!who && req.headers.authorization) throw fail('That key is not right. Send none to ring shops as a visitor.', 401);
+      if (a.test && !who?.tester) throw fail('No real shop was rung: a test call needs a tester\'s key.', 403);
       const h = search(a.search_id);
       const ids = [].concat(a.shop_ids || []).map(String);
       if (!phoneReady()) throw fail('Phone calls are not switched on yet on this server.', 503);
-      if (a.test && !who.tester) throw fail('This key rings real shops, so it cannot make a test call.', 403);
-      await started(callShops(h, ids, who.tester));
+      await ringFor(req, who, h, ids);
       return summary(h);
     },
     async get_conversation(a, req) {
@@ -176,10 +176,10 @@ export const openapi = host => ({
   openapi: '3.1.0',
   info: { title: 'Save Some Cash', version: ME.version, description: INSTRUCTIONS },
   servers: [{ url: `https://${host}` }],
-  components: { securitySchemes: { key: { type: 'http', scheme: 'bearer', description: 'Only needed to ring shops and to look back over past calls' } } },
+  components: { securitySchemes: { key: { type: 'http', scheme: 'bearer', description: 'For the team: only needed to look back over past calls' } } },
   paths: Object.fromEntries(TOOLS.map(t => [`/api/v1/${t.name}`, {
     post: {
-      operationId: t.name, summary: t.title, description: t.description, security: ['call_shops', 'list_calls'].includes(t.name) ? [{ key: [] }] : [],
+      operationId: t.name, summary: t.title, description: t.description, security: t.name === 'list_calls' ? [{ key: [] }] : [],
       requestBody: { required: true, content: { 'application/json': { schema: t.inputSchema } } },
       responses: { 200: { description: 'Done', content: { 'application/json': { schema: { type: 'object' } } } }, default: { description: 'What went wrong, in plain words', content: { 'application/json': { schema: { type: 'object', properties: { error: { type: 'string' } } } } } } },
     },

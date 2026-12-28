@@ -60,7 +60,8 @@ test('a tester rings only their own phone, on every road in', async () => {
 });
 test('a wrong code rings nobody, and a test call is never made with the key that rings shops', async () => {
   const n = V.dialled.length;
-  for (const key of ['', 'nope', ASHA.slice(1), 'abc', 'z'.repeat(24)]) assert.equal((await testCall(key, 'h')).status, 401);
+  assert.equal((await testCall('', 'h')).status, 403); // no key is a visitor, and a visitor cannot make a test call
+  for (const key of ['nope', ASHA.slice(1), 'abc', 'z'.repeat(24)]) assert.equal((await testCall(key, 'h')).status, 401);
   assert.equal((await testCall('open', 'h')).status, 403);
   await wait(50);
   assert.equal(V.dialled.length, n);
@@ -76,8 +77,7 @@ test('TEST_PHONE and closing time do not hold testers back, nor do the limits vi
   await testCall(ASHA, 'h');
   await until(() => V.dialled.length === n + 1);
   await settled('h', 'no answer');
-  await call('h'); // a real shop: the day is used up
-  await settled('h', 'skipped');
+  assert.match((await (await call('h')).json()).error, /used up/); // a real shop: the day is used up
   config.dailyCallCap = 30;
   const four = { search_id: HUNT, shop_ids: ['d', 'f', 'g', 'h'] };
   const r = await v1('call_shops', four, 'open');
@@ -165,7 +165,7 @@ test('npm run test-call: finds shops, rings the tester, prints the talk, and nee
   assert.match(page, /Best price: ₹50,000/);
   assert.doesNotMatch(page, /You:|Agent:|90000/);
   const n = V.dialled.length;
-  await assert.rejects(run({ TEST_CODE: 'open' }), /cannot make a test call/); // even with the operator's code
+  await assert.rejects(run({ TEST_CODE: 'open' }), /No real shop was rung/); // even with the operator's code
   assert.equal(V.dialled.length, n);
   front.close();
 });
@@ -199,12 +199,12 @@ test('a collaborator starts a call from GitHub with no code of their own, and on
   for (const authorization of ['', 'Bearer', 'Bearer ', 'Bearer undefined', 'Bearer null']) {
     const as = (path, body) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization }, body: JSON.stringify(body) }).then(r => r.status);
     assert.equal(await as('/api/practice', { product: { title: 'Fan', name: 'Fan' } }), 429);
-    assert.equal(await as('/api/v1/call_shops', { search_id: HUNT, shop_ids: ['g'], test: true }), 401);
+    assert.equal(await as('/api/v1/call_shops', { search_id: HUNT, shop_ids: ['g'], test: true }), authorization ? 401 : 403);
   }
   const n = V.dialled.length, other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
   const bad = [undefined, '', 'a.b.c', note({}, other), note({}, pair.privateKey, { alg: 'none', kid: 'k1' }), ...[{ actor: 'stranger' }, { repository: 'someone/else' }, { workflow_ref: `${REPO}/.github/workflows/other.yml@refs/heads/main` }, { workflow_ref: `${REPO}/.github/workflows/test-call.yml@refs/heads/x` }, { event_name: 'pull_request' }, { aud: 'https://other.test' }, { iss: 'https://evil.test' }, { exp: 1 }, { run_attempt: '2' }, { jti: undefined }].map(m => note(m))];
   for (const token of bad) assert.equal((await post('/api/tester', { token })).status, 403);
-  assert.equal((await testCall('', 'g')).status, 401); // someone without a code is not reached by leaving it empty
+  assert.equal((await testCall('', 'g')).status, 403); // someone without a code is not reached by leaving it empty
   assert.equal((await testCall('undefined', 'g')).status, 401);
   assert.equal(V.dialled.length, n);
 });

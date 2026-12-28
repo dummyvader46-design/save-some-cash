@@ -133,8 +133,7 @@ test('the daily limit covers calls that come in', async () => {
   config.dailyCallCap = cap;
   const n = V.dialled.length;
   config.dailyCallCap = 1;
-  await call('d');
-  await settled('d', 'skipped');
+  assert.match((await (await call('d')).json()).error, /used up/);
   assert.equal(V.dialled.length, n);
   config.dailyCallCap = cap;
 });
@@ -170,4 +169,31 @@ test('the number is pointed at this app, and put back as it was', async () => {
   await run('restore');
   assert.equal(V.app, 'theirs');
   await assert.rejects(run('restore'), /Nothing was changed/);
+});
+test('anyone can have shops rung, with no code: a few a day each, inside the hours', async () => {
+  const visit = (shopIds, more) => post(`/api/hunts/${HUNT}/call`, { shopIds, ...more });
+  const each = config.callsEach, hours = config.callHours, n = V.dialled.length;
+  V.onDial = () => 'busy';
+  config.callsEach = 2;
+  assert.equal((await visit(['d'], { code: 'wrong' })).status, 403); // a mistyped code never rings a shop
+  config.callHours = '00:00-00:00';
+  const shut = await visit(['d']);
+  assert.equal(shut.status, 400);
+  assert.match((await shut.json()).error, /Shops can be called from/);
+  assert.match((await (await fetch(base + '/api/status')).json()).shut, /Shops can be called from/);
+  config.callHours = hours;
+  assert.equal((await (await fetch(base + '/api/status')).json()).shut, '');
+  assert.equal((await visit(['a', 'd', 'e'])).status, 429); // over their share
+  assert.equal(V.dialled.length, n); // and being refused cost them nothing:
+  assert.equal((await visit(['d'])).status, 200);
+  await until(() => V.dialled.length === n + 1);
+  await settled('d', 'no answer');
+  assert.equal((await post('/api/v1/call_shops', { search_id: HUNT, shop_ids: ['e'] })).status, 200); // an AI agent, the same share
+  await until(() => V.dialled.length === n + 2);
+  await settled('e', 'no answer');
+  const more = await visit(['d']);
+  assert.equal(more.status, 429);
+  assert.match((await more.json()).error, /2 shops called today/);
+  assert.equal(V.dialled.length, n + 2);
+  config.callsEach = each;
 });
