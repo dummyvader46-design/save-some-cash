@@ -80,6 +80,14 @@ async function streamOnce(text, lang, push, signal) {
   }
 }
 
+// A streamed WAV says "length unknown", and some browsers then won't play it or never say it ended. We have it all, so fill the length in
+export function wholeWav(b) {
+  const data = b.indexOf('data', 12, 'latin1');
+  if (b.toString('latin1', 0, 4) !== 'RIFF' || data < 0 || data > 200) return b;
+  b.writeUInt32LE(b.length - 8, 4);
+  b.writeUInt32LE(b.length - data - 8, data + 4);
+  return b;
+}
 // the chat's voice, in full quality for a browser. It waits its turn behind live calls
 export async function speech(text, lang) {
   await turn(false);
@@ -89,7 +97,7 @@ export async function speech(text, lang) {
       body: JSON.stringify({ text, language_code: lang, model: config.streamVoice, speaker: SPEAKER, speech_sample_rate: 24000, output_audio_codec: 'wav' }),
     });
     if (!r.ok) throw Object.assign(new Error(`voice ${r.status}`), { code: 'VOICE' });
-    return Buffer.from(await r.arrayBuffer());
+    return wholeWav(Buffer.from(await r.arrayBuffer()));
   } finally {
     next();
   }

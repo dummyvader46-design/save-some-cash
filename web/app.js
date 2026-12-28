@@ -1081,6 +1081,7 @@ function completeShop(r, result) {
 function chooseProductMode(upload) {
   $('form').hidden = $('demoRow').hidden = $('practice').hidden = $('selectBill').hidden = upload;
   $('selectProduct').hidden = !upload;
+  if (upload) $('demoFeedback').textContent = '';
   $('bill').hidden = !upload;
   $('selectProduct').setAttribute('aria-pressed', String(!upload));
   $('selectBill').setAttribute('aria-pressed', String(upload));

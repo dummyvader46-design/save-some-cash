@@ -65,6 +65,14 @@ test('talking to it: heard, then read out, and only its own words', async () => 
   assert.equal((await T.post('/api/say', { chat: 'nobody' })).status, 503);
   assert.equal((await T.post('/api/hear', { audio: 'eA==', mime: 'text/html' })).status, 400);
 });
+test('a streamed sound file gets its real length', async () => {
+  const { wholeWav } = await import('../server/voice/tts.js');
+  const b = Buffer.alloc(144);
+  b.write('RIFF'); b.writeUInt32LE(0xffffffff, 4); b.write('WAVEfmt ', 8); b.write('data', 36); b.writeUInt32LE(0xffffffff, 40);
+  wholeWav(b);
+  assert.deepEqual([b.readUInt32LE(4), b.readUInt32LE(40)], [136, 100]);
+  assert.equal(wholeWav(Buffer.from('not a sound')).toString(), 'not a sound');
+});
 test('limits: empty words, a day full of chats, and a chat that broke', async () => {
   assert.equal((await say('  ')).status, 400);
   assert.equal((await say('', { over: true })).status, 400);
