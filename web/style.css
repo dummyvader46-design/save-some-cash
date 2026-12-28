@@ -387,3 +387,9 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
   .cmp .win th{box-shadow:none}
   .cmp td .link{justify-self:start}
 }
+
+.market .hero h1{font-family:"DM Sans",system-ui,sans-serif;font-size:clamp(42px,4.9vw,68px);font-weight:600;line-height:1.35;letter-spacing:-.045em;max-width:15ch;text-wrap:balance}
+.market .hero h1 .headline-accent,.market .hero h1 .headline-home{border-radius:.16em;padding:0 .09em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.market .hero h1 .headline-accent{color:#075e40;background:#e0f0dc}
+.market .hero h1 .headline-home{color:#705011;background:#fff0bc}
+@media(max-width:700px){.market .hero h1{font-size:clamp(38px,9vw,56px)}}
