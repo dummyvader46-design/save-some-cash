@@ -43,6 +43,7 @@ export function shopPrices(lines) {
 
 // A model may describe a quote in its note but leave the numeric fields empty.
 // Recover only direct, unambiguous shop statements, never a buyer bid or a listing.
+const PRICE_ASKED = /price|rate|cost|how much|விலை|எவ்வளவு|दाम|कीमत|भाव|कितने|कितना|ಬೆಲೆ|ಎಷ್ಟು|ధర|ఎంత|വില|എത്ര|দাম|কত|ભાવ|કિંમત|કેટલ|किंमत|किती|ਕੀਮਤ|ਕਿੰਨ|ଦାମ|କେତେ/iu;
 export function firmQuote(lines) {
   const valid = new Set(shopPrices(lines));
   const quotes = [];
@@ -54,7 +55,10 @@ export function firmQuote(lines) {
     const n = amounts[0];
     if (!n || !valid.has(n) || denied(t)) continue;
     if (/[?？]|does that work|karoge|kar doge|bata rahe ho|aapne bola|you said|can you|will you/i.test(t)) continue;
-    if (!/(?:rupees?|roobai|rubai|ரூபா|రూపా|ರೂಪಾ|രൂപ|টাকা|taka|રૂપિય|ਰੁਪ|ଟଙ୍କା|தர(?:ேன்|லாம்)|ಕೊಡ|ఇస్తా|ఇవ్వండి|തരാം|দেব|দিন|આપ|ਦੇ ਦ|rupay|rupae|rupye|rupai|रुप|₹|price|daam|rate|total|final|mein de|me de|में दे|दाम|कीमत|लगेंगे|lagenge|hoga)/iu.test(t)) continue;
+    // "ஆ 75,000.": the number alone, when we had just asked what it costs
+    const bare = !t.replace(/[\d,.₹!।\s]+/g, ' ').trim().replace(/^(?:ஆ|ஆமா|ஹா|haan|han|ha|ah|aa|ji|yes|sir|sar|हाँ|जी|ಹಾ|ಹೌದು|హా|అవును|ആ|হ্যাঁ|હા|ਹਾਂ|ହଁ|சார்|सर)(?: sir)?$/iu, '').trim();
+    const asked = lines.slice(0, lines.indexOf(l)).findLast(x => x.who === 'us' && !x.aside)?.text || '';
+    if (!(bare && PRICE_ASKED.test(asked)) && !/(?:rupees?|roobai|rubai|ரூபா|రూపా|ರೂಪಾ|രൂപ|টাকা|taka|રૂપિય|ਰੁਪ|ଟଙ୍କା|தர(?:ேன்|லாம்)|ಕೊಡ|ఇస్తా|ఇవ్వండి|തരാം|দেব|দিন|આપ|ਦੇ ਦ|rupay|rupae|rupye|rupai|रुप|₹|price|daam|rate|total|final|mein de|me de|में दे|दाम|कीमत|लगेंगे|lagenge|hoga)/iu.test(t)) continue;
     quotes.push(n);
   }
   if (!quotes.length || valid.size !== new Set(quotes).size) return null;

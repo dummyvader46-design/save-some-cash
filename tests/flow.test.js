@@ -222,3 +222,25 @@ test('never more than a few sentences are asked of the voice at once, and a refu
     Object.assign(S, { streamMax: 0, streamSlow: 0 });
   }
 });
+test('their hello on top of our first question does not cut it off', async () => {
+  S.reply = () => 'சரி.';
+  const c = await start('ta-IN');
+  S.msPerChar = 40;
+  await until(() => c.us().length === 1 && c.call.speaking, 3000); // nobody spoke, so we began
+  await c.say('Hello'); // the first real call: it lost "am I speaking to the shop?"
+  assert.ok(c.call.speaking);
+  assert.match(c.us()[0].text, /Sangeetha Gadgets/);
+  assert.doesNotMatch(c.us()[0].text, /\.\.\.$/);
+  S.msPerChar = 0;
+  await quiet(c);
+  await c.say('ஆமா, சொல்லுங்க.');
+  await until(() => c.us().length === 2);
+  c.call.end('test');
+});
+test('a bare number answering "what does it cost?" is a price; elsewhere it is not', async () => {
+  const { checkResult } = await import('../server/bargain.js');
+  const none = { first_price: null, final_price: null }, us = text => ({ who: 'us', text }), shop = text => ({ who: 'shop', text });
+  const call = [us('சரி, அப்போ இதோட price என்னவா இருக்கும்?'), shop('ஆ 75,000.'), us('அட, 75,000 கொஞ்சம் அதிகம்ல... என்னால 69,800-க்கு தர முடியுமா?'), shop('முடியாது.')];
+  assert.equal(checkResult(none, call).final_price, 75000);
+  assert.equal(checkResult(none, [us('Which model is it?'), shop('2,400')]).final_price, null);
+});

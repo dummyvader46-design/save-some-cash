@@ -15,6 +15,8 @@ import { toPcm, msOf, keyTone } from './audio.js';
 import { judge, pauseFor, takesFloor, isListening, wordCount } from './turns.js';
 import { lineKind, whoIs, menuKey } from './who.js';
 
+// what people say on picking up. On the phone it often lands on top of our first question, which must still be heard
+const HELLO = /^\W*(?:hello|hallo|hullo|hi|haan hello|हेलो|हैलो|ஹலோ|ಹಲೋ|హలో|ഹലോ|হ্যালো|હેલો|हॅलो|ਹੈਲੋ|ହେଲୋ)(?:[\s,.!?।]+(?:hello|ji|sir|जी|ஹலோ|ಹಲೋ|హలో|ഹലോ))*\W*$/iu;
 const SENTENCE = /^([\s\S]*?(?:[?!।…]+|\.(?!\d))(?=\s|$))/;
 
 export class Call extends EventEmitter {
@@ -100,7 +102,7 @@ export class Call extends EventEmitter {
     }, 2500);
   }
   onPartial(t) {
-    if (this.speaking && this.greeted && takesFloor(t, Date.now() - this.startAt)) this.stopTalking(t);
+    if (this.speaking && this.greeted && !this.opening(t) && takesFloor(t, Date.now() - this.startAt)) this.stopTalking(t);
   }
   onEnd() {
     this.theyTalk = false;
@@ -112,6 +114,9 @@ export class Call extends EventEmitter {
     if (!this.greeted) this.greet();
     else if (this.draft && !this.draft.started) this.openGate(200);
     else this.watchSilence();
+  }
+  opening(t) {
+    return HELLO.test(t) && this.lines.filter(l => l.who === 'us').length === 1;
   }
   onFinal({ text }) {
     if (text?.trim()) this.emit('activity', { service: config.sttModel, result: 'Speech transcribed', lang: this.lang });
@@ -131,6 +136,7 @@ export class Call extends EventEmitter {
       this.push('shop', text);
       return this.greet();
     }
+    if (this.speaking && this.opening(text)) return void this.push('shop', text, { aside: true });
     if (this.speaking) {
       const now = this.playing.find(s => Date.now() < s.to);
       const nearlyDone = this.playEnd - Date.now() < 500;
