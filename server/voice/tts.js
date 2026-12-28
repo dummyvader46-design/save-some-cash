@@ -2,9 +2,10 @@
 import { WebSocket } from 'ws';
 import { config, log } from '../config.js';
 
-// Bulbul v4 Flash voices made for conversation in that language; the others use v3's all-round voice
-const SPEAKERS = { 'hi-IN': 'ashutosh_hi_conversational', 'en-IN': 'ashutosh_hi_conversational', 'kn-IN': 'chetan_kn_conversation', 'mr-IN': 'nilesh_mr_conversation', 'ta-IN': 'aravind_ta_ads', 'te-IN': 'tarun_te_narration' };
-const bulbul = lang => (SPEAKERS[lang] ? { model: 'bulbul:v4-flash', speaker: SPEAKERS[lang] } : { model: 'bulbul:v3', speaker: 'shubh' });
+// One voice on every call, whatever the language, so it stays the same person when the language changes mid-call
+const SPEAKER = 'ashutosh_hi_conversational';
+const FLASH = ['hi-IN', 'en-IN', 'kn-IN', 'mr-IN', 'ta-IN', 'te-IN']; // over the socket: Bulbul v4 Flash for these, v3's all-round voice for the rest
+const bulbul = lang => (FLASH.includes(lang) ? { model: 'bulbul:v4-flash', speaker: SPEAKER } : { model: 'bulbul:v3', speaker: 'shubh' });
 
 let client;
 // Google's library takes seconds to get ready, so the server does it when it starts, not on someone's first call
@@ -30,7 +31,6 @@ async function googleSay(text, lang, push, signal) {
   });
 }
 
-const MORE = { 'bn-IN': 'arnab_bn_conversation', 'gu-IN': 'bhavik_gu_conversation', 'ml-IN': 'sreejith_ml_customer', 'pa-IN': 'anand_pa_conversation' };
 // The voice refuses too many requests at once ("429"), so they take turns: sentences for a live call first, lines made ahead of time after
 const AT_ONCE = 3;
 let busy = 0;
@@ -65,7 +65,7 @@ async function streamOnce(text, lang, push, signal) {
       method: 'POST',
       signal: AbortSignal.any([slow.signal, ...(signal ? [signal] : [])]),
       headers: { 'api-subscription-key': config.sarvamKey, 'content-type': 'application/json' },
-      body: JSON.stringify({ text, language_code: lang, model: config.streamVoice, speaker: SPEAKERS[lang] || MORE[lang], speech_sample_rate: 8000, output_audio_codec: 'mulaw' }),
+      body: JSON.stringify({ text, language_code: lang, model: config.streamVoice, speaker: SPEAKER, speech_sample_rate: 8000, output_audio_codec: 'mulaw' }),
     });
     if (!r.ok) throw new Error(`voice ${r.status}: ${(await r.text()).replaceAll(config.streamVoice, 'the voice').slice(0, 160)}`);
     for await (const b of r.body) {
@@ -115,7 +115,7 @@ export class Voice {
     // Pronounce this brand as a word while leaving the transcript unchanged.
     text = text.replace(/\bSPARX\b/gi, lang === 'hi-IN' ? 'स्पार्क्स' : 'Sparks');
     if (config.tts === 'google') return googleSay(text, lang, push, signal);
-    if (config.streamVoice && lang !== 'od-IN') return streamSay(text, lang, push, signal);
+    if (config.streamVoice) return streamSay(text, lang, push, signal);
     const ws = (this.idle.get(lang) || []).shift() || (await this.open(lang));
     return new Promise((resolve, reject) => {
       const finish = (fn, x, keep) => {
