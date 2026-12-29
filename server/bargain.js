@@ -2,6 +2,7 @@
 import { shopPrices, firmQuote } from './quotes.js';
 import { LANGS } from './languages.js';
 import { prices, inr } from './money.js';
+import { wordRule } from './everyday.js';
 
 import { nextOffer } from '../web/offer.js';
 export { nextOffer };
@@ -55,6 +56,7 @@ LISTEN FIRST
 
 HOW TO TALK
 - ${lang === 'en-IN' ? 'You speak simple Indian English, the way people really talk on the phone. Write only in English letters, whatever language was spoken earlier in the call.' : `You speak ${LANGS[lang].name}, the way people really talk on the phone, mixed with everyday English words like "price", "stock", "colour". Write ${LANGS[lang].name} words in their own script and English words in English letters.`}${lang === 'od-IN' ? ' For a counteroffer say the amount with ଟଙ୍କାରେ ହେବ କି?' : ''}
+- ${wordRule(lang)}
 - One short sentence, two at most, and only one question. Stop after the question and let them talk.
 - No lists, headings, emojis or stage directions. Vary how you start; don't open every line with the same word.
 - Say the product the way a person would, brand and everyday name, and only until they know what you mean. After that say "it" or "this one".

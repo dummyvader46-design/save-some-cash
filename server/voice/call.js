@@ -8,6 +8,7 @@ import { LANGS, line, handover, asksFor, wrongLetters } from '../languages.js';
 import { reply, decide } from '../sarvam.js';
 import { denied, quoteContext } from '../quotes.js';
 import { prices, unclearPrice } from '../money.js';
+import { everyday } from '../everyday.js';
 import { systemPrompt, turnNote, honest, offTopic, isFirm, stepsIn } from '../bargain.js';
 import { Ears } from './stt.js';
 import { Voice, keep } from './tts.js';
@@ -346,7 +347,7 @@ export class Call extends EventEmitter {
     Object.assign(d, { offer, plan, steps: [] });
     let buf = '', raw = '', blocked = false;
     const add = text => {
-      const t = text.replace(/\[[^\]]*\]|[*_#`]/g, '').replace(/\s+/g, ' ').trim();
+      const t = everyday(text.replace(/\[[^\]]*\]|[*_#`]/g, '').replace(/\s+/g, ' ').trim(), this.lang);
       if (!t || d.asked) return; // one question at a time: whatever comes after it waits for their answer
       if (noPrice && prices(t).length) return;
       if (!again && wrongLetters(t, this.lang)) return (blocked = 'language'), log('not spoken, wrong language:', t);
@@ -361,7 +362,7 @@ export class Call extends EventEmitter {
       this.voice
         .say(t, language, b => {
           if (!s.parts.length) this.emit('activity', {
-            service: config.tts === 'google' ? 'Google TTS' : config.streamVoice && language !== 'od-IN' ? config.streamVoice : 'Bulbul',
+            service: config.tts === 'google' ? 'Google TTS' : config.streamVoice ? 'Sarvam voice' : 'Bulbul',
             result: 'First audio received', lang: language, ms: Date.now() - voiceStart
           });
           s.parts.push(b);

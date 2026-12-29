@@ -118,7 +118,7 @@ const routes = {
   'POST /api/narrate': async req => {
     limit(req, 'narrate', 8);
     const { lang, script } = await body(req);
-    if (!Object.hasOwn(LANGS, lang) || typeof script !== 'string' || !script.trim() || script.length > 1500) throw new Error('Choose a shorter quote to read aloud.');
+    if (!Object.hasOwn(LANGS, lang) || typeof script !== 'string' || !script.trim() || script.length > 1500) throw new Error('That’s too long to read out.');
     ceiling(req, 'narrate', 80);
     const start = Date.now();
     const response = await fetch(config.sarvamHttp + '/text-to-speech', {
@@ -126,7 +126,7 @@ const routes = {
       headers: { 'api-subscription-key': config.sarvamKey, 'content-type': 'application/json' },
       body: JSON.stringify({ model: 'bulbul:v3', speaker: 'shubh', target_language_code: lang, text: script })
     });
-    if (!response.ok) throw new Error('Voiceover unavailable. You can share the written quote.');
+    if (!response.ok) throw new Error('The voice note isn’t working right now. You can share the text.');
     const data = await response.json();
     if (!data.audios?.[0]) throw new Error('No audio returned.');
     return { audio: data.audios[0], ms: Date.now() - start };
@@ -148,7 +148,7 @@ const routes = {
         ] }]
       })
     });
-    if (!response.ok) throw new Error('Product recognition unavailable. Type the item instead.');
+    if (!response.ok) throw new Error('I couldn’t make out the photo. Type the product name.');
     const data = await response.json();
     const name = data.choices?.[0]?.message?.content?.trim();
     if (!name || /unknown|https?:|[<>]/i.test(name) || name.length > 180) throw new Error('Try a clearer product photo.');
@@ -158,9 +158,9 @@ const routes = {
     limit(req, 'document', 4);
     ceiling(req, 'document', 40);
     const bytes = Buffer.from(await text(req, 2800000), 'base64');
-    if (!config.sarvamKey || bytes.length > 2000000) throw new Error('Document unavailable. Check the file size.');
+    if (!config.sarvamKey || bytes.length > 2000000) throw new Error('That file didn’t work. Is it under 2 MB?');
     try { return await readDocument(bytes); }
-    catch { throw new Error('Could not extract the document. Try a clear single-page bill or quote.'); }
+    catch { throw new Error('I couldn’t read that. Try a clear photo of one page.'); }
   },
   'POST /api/translate': async req => {
     limit(req, 'translate', 30);
@@ -174,7 +174,7 @@ const routes = {
       headers: { 'api-subscription-key': config.sarvamKey, 'content-type': 'application/json' },
       body: JSON.stringify({ input: summary, source_language_code: 'en-IN', target_language_code: lang, model: 'mayura:v1' })
     });
-    if (!response.ok) throw new Error('Translation unavailable. See the original summary.');
+    if (!response.ok) throw new Error('Translation isn’t working right now. Here is the original.');
     const data = await response.json();
     if (!data.translated_text?.trim()) throw new Error('No translation returned.');
     return { text: data.translated_text, ms: Date.now() - start };
@@ -184,7 +184,7 @@ const routes = {
     ceiling(req, 'dictate', 100);
     const { audio, lang, mime } = JSON.parse(await text(req, 2000000));
     if (!Object.hasOwn(LANGS, lang) || !['audio/webm','audio/mp4','audio/ogg'].includes(mime) ||
-        typeof audio !== 'string' || !audio || !config.sarvamKey) throw new Error('Dictate unavailable. Type your requirements.');
+        typeof audio !== 'string' || !audio || !config.sarvamKey) throw new Error('Voice isn’t working right now. Please type it.');
     const form = new FormData();
     form.append('file', new Blob([Buffer.from(audio, 'base64')], { type: mime }), 'clip.' + mime.split('/')[1]);
     form.append('language_code', lang);
@@ -192,7 +192,7 @@ const routes = {
     const response = await fetch(config.sarvamHttp + '/v2/dictate', {
       method: 'POST', headers: { 'api-subscription-key': config.sarvamKey }, body: form, signal: AbortSignal.timeout(20000)
     });
-    if (!response.ok) throw new Error('Dictate unavailable. Type your requirements.');
+    if (!response.ok) throw new Error('Voice isn’t working right now. Please type it.');
     const result = await response.json();
     if (!result.text?.trim()) throw new Error('No speech detected.');
     return { text: result.text.trim(), ms: Date.now() - start, lang };
@@ -216,7 +216,7 @@ const routes = {
     if (b.code && !who) throw Object.assign(new Error('That code is not right. Leave it empty to call as a visitor.'), { status: 403 }); // never ring a shop for someone who meant to test
     const name = String(b.name || '').replace(/[\p{C}\s<>{}[\]]+/gu, ' ').trim().slice(0, 80);
     if (b.preferences && JSON.stringify(preferences(b.preferences)) !== JSON.stringify(h.preferences || { notes: '' })) {
-      throw new Error('Purchase details changed. Find shops again before calling so all quotes use the same requirements.');
+      throw new Error('You changed the details. Find shops again before calling, so every shop is asked the same thing.');
     }
     if (name) h.product.name = name; // they may have corrected what we ask for
     await ringFor(req, who, h, b.shopIds);
@@ -234,7 +234,7 @@ function cleanProduct(p = {}) {
   const clean = (s, n) => String(s || '').replace(/[\p{C}\s<>{}[\]]+/gu, ' ').trim().slice(0, n); // it goes into the agent's instructions: one plain line
   const title = clean(p.title, 300), name = clean(p.name, 80);
   if (!title || !name) throw new Error('Tell us what you want to buy');
-  if (isGenericTitle(name) || isGenericTitle(title) || /https?:\/\//i.test(name)) throw new Error('Enter a specific product name or item link before testing.');
+  if (isGenericTitle(name) || isGenericTitle(title) || /https?:\/\//i.test(name)) throw new Error('Add a product name or link first.');
   const n = Math.round(+p.onlinePrice);
   return { title, name, onlinePrice: n > 0 && n < 1e7 ? n : null, image: /^https:/.test(p.image) ? String(p.image).slice(0, 500) : '', source: ['Amazon', 'Flipkart'].includes(p.source) ? p.source : 'typed' };
 }

@@ -139,7 +139,7 @@ function assessment(p, result) {
   if (!result?.final_price || !p) return '';
   if (result.final_price > p.max) return 'Above maximum';
   if (result.final_price < p.min) return 'Below minimum';
-  if (p.notes && result.matches !== true) return 'Check specifications';
+  if (p.notes && result.matches !== true) return 'Size or model not checked';
   return priority(p, result) ? 'Below deal price' : '';
 }
 const priced = h => h.shops.filter(s => (!s.practice || !h.shops.some(other => !other.practice)) && qualifies(h.preferences, s.result)).sort((a, b) => a.result.final_price - b.result.final_price);
@@ -237,10 +237,10 @@ export function run(h, shop, transport, f, onDone) {
       }
       const earlier = shop.result;
       shop.result = checkResult(res, r.lines);
-      shop.quoteSource = shop.extraction ? 'Read from conversation and checked against seller prices' : 'Local price extraction';
+      shop.quoteSource = shop.extraction ? 'Read from the call and checked against the shop’s own words' : 'Read from what they said';
       if (shop.extraction) shop.activity.push({
         at: Date.now(), service: shop.extraction.model, lang: r.lang, ms: shop.extraction.ms,
-        result: shop.result.final_price ? 'Price checked' : 'No confirmed price'
+        result: shop.result.final_price ? 'Price checked' : 'No price yet'
       });
       if (shop.extraction) shop.extraction.recovered = res.final_price !== shop.result.final_price;
       if (earlier?.final_price) {

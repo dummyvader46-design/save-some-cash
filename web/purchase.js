@@ -7,7 +7,7 @@ const label = field('micLabel');
 label.textContent = 'Sarvam Dictate';
 if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) {
   mic.hidden = true;
-  message.textContent = 'Voice unavailable. Type your requirements.';
+  message.textContent = 'Voice isn’t working here. Please type it.';
 }
 
 mic.onclick = async () => {
@@ -25,7 +25,7 @@ mic.onclick = async () => {
       clearTimeout(timer);
       stream.getTracks().forEach(track => track.stop());
       mic.disabled = true;
-      message.textContent = 'Sarvam Dictate is processing your clip…';
+      message.textContent = 'Sarvam Dictate is writing it down…';
       try {
         const audio = await new Promise((resolve, reject) => {
           const reader = new FileReader();
@@ -45,9 +45,9 @@ mic.onclick = async () => {
         notes.value = combined;
         notes.dispatchEvent(new Event('input', { bubbles: true }));
         document.dispatchEvent(new CustomEvent('dictated', {detail:{lang:result.lang, ms:result.ms}}));
-        message.textContent = 'Sarvam Dictate · ' + result.lang + ' · ' + result.ms + ' ms · Review the text and prices.';
+        message.textContent = 'Sarvam Dictate · ' + result.lang + ' · ' + result.ms + ' ms · Check the words and prices.';
       } catch {
-        message.textContent = 'Dictation failed. Type your requirements within 600 characters.';
+        message.textContent = 'That didn’t work. Please type it, in 600 letters or less.';
       } finally {
         active = null;
         mic.disabled = false;
@@ -65,14 +65,14 @@ mic.onclick = async () => {
   } catch {
     stream?.getTracks().forEach(track => track.stop());
     mic.disabled = false;
-    message.textContent = 'Microphone unavailable. Type your requirements.';
+    message.textContent = 'Microphone not working. Please type it.';
   }
 };
 
 export function purchase() {
   if (active || mic.disabled) {
     if (active?.state === 'recording') active.stop();
-    throw new Error('Review the dictated text, then try again.');
+    throw new Error('Check the text you spoke, then try again.');
   }
   const values = { notes: notes.value.trim() };
   for (const key of ['max', 'below']) {

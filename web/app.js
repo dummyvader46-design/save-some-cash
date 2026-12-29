@@ -10,7 +10,7 @@ function recordStep(service, result, lang, ms) {
   if ($('steps').children.length > 120) $('steps').lastChild.remove();
   $('activity').hidden = false;
 }
-document.addEventListener('dictated', event => recordStep('Sarvam Dictate', 'Requirements entered', event.detail.lang, event.detail.ms));
+document.addEventListener('dictated', event => recordStep('Sarvam Dictate', 'Details added', event.detail.lang, event.detail.ms));
 const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
 let watched = false; // calls went on while this page was open, so the table is news
@@ -218,7 +218,7 @@ $('productFile').onchange = async () => {
   const target = $('photoStatus');
   const version = revision;
   if (!file || file.size > 900000) return target.textContent = 'Choose a JPEG or PNG up to 900 KB.';
-  target.textContent = 'Identifying product…';
+  target.textContent = 'Looking at your photo…';
   try {
     const photo = await new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -232,10 +232,10 @@ $('productFile').onchange = async () => {
     if (file !== $('productFile').files[0] || version !== revision) return;
     $('input').value = data.name;
     $('input').dispatchEvent(new Event('input', { bubbles: true }));
-    recordStep('Token Factory · Qwen', 'Product identified', 'en-IN', data.ms);
+    recordStep('Token Factory · Qwen', 'Product found', 'en-IN', data.ms);
     target.textContent = 'Token Factory · Qwen · ' + data.ms + ' ms · Check the product and size before searching.';
   } catch {
-    if (version === revision && file === $('productFile').files[0]) target.textContent = 'Photo unavailable. Type the product name.';
+    if (version === revision && file === $('productFile').files[0]) target.textContent = 'Photos aren’t working right now. Type the product name.';
   }
 };
 
@@ -282,7 +282,7 @@ function invalidateProduct() {
   ++revision;
   if (purchaseFor || hunt || product) {
     for (const field of ['notes', 'budget-max', 'budget-below']) $(field).value = '';
-    $('dictation').textContent = 'Product changed. Add requirements and prices for the new item.';
+    $('dictation').textContent = 'New product. Add its size, colour or budget if you like.';
     $('testshop').close();
     resetPractice();
     events?.close();
@@ -541,7 +541,7 @@ function show(h) {
     if (b && offers.some(o => o.id === b.shopId)) $('shareOffer').append(offerCard(h.product, offers, b, false));
   }
   $('priority').hidden = !b?.priority;
-  $('priority').textContent = b?.priority ? 'Below your deal price · ' + b.name + ' has it for ' + inr(b.price) + '. Review the quote now.' : '';
+  $('priority').textContent = b?.priority ? 'Below your target price · ' + b.name + ' has it for ' + inr(b.price) + '. Take a look now.' : '';
   $('best').hidden = !b;
   if (b) $('best').replaceChildren(el('span', '', `Best: ${b.name}`), el('b', '', inr(b.price)), el('span', '', b.saved > 0 ? `${inr(b.saved)} less than online` : b.bargained > 0 ? `${inr(b.bargained)} bargained off` : 'online is still cheaper or the same'));
   const list = h.shops.filter(s => !s.practice && s.phone);
@@ -579,7 +579,7 @@ function show(h) {
   drawShops(h);
   drawLines();
   drawComparison();
-  if (found && list.some(mapped) && !map) openMap().catch(() => fail(new Error('Map unavailable. You can still use the shop list.')));
+  if (found && list.some(mapped) && !map) openMap().catch(() => fail(new Error('The map isn’t loading. The shop list still works.')));
   if (found) map?.invalidateSize();
 }
 // The table comes up when the last call of a round is over, for shops phoned and for practice alike
@@ -608,7 +608,7 @@ function offerCard(item, offers, best, practice) {
   const card = el('details', 'quote-tools');
   card.append(el('summary', '', 'Share on WhatsApp'));
   const verified = offers.filter(o => o.price > 0);
-  const rows = [practice ? 'Practice quote · Save Some Cash' : 'Save Some Cash', item.name];
+  const rows = [practice ? 'Practice price · Save Some Cash' : 'Save Some Cash', item.name];
   for (const o of verified) {
     rows.push(o.name + ' · ' + inr(o.price) + ' · ' + detail(o));
   }
@@ -625,7 +625,7 @@ function offerCard(item, offers, best, practice) {
   catalogue.placeholder = 'Optional. Enter a catalogue message using details you have verified.';
   catalogue.setAttribute('aria-label', 'Shopkeeper catalogue script');
   catalogueLabel.append(catalogue);
-  const speak = el('button', 'try', 'Create voiceover');
+  const speak = el('button', 'try', 'Make a voice note');
   speak.type = 'button';
   const audio = el('div');
   const share = el('a', 'link', 'Share on WhatsApp');
@@ -664,11 +664,11 @@ function offerCard(item, offers, best, practice) {
     const catalogueSnapshot = catalogue.value;
     const result = await api('/api/narrate', {lang, script});
     if (language.value !== lang || catalogue.value !== catalogueSnapshot || (!catalogueSnapshot.trim() && copy.textContent !== script)) return;
-    recordStep('Bulbul', 'Quote audio ready', lang, result.ms);
+    recordStep('Bulbul', 'Voice note ready', lang, result.ms);
     const player = el('audio');
     player.controls = true;
     player.src = 'data:audio/wav;base64,' + result.audio;
-    const download = el('a', 'link', 'Download voiceover');
+    const download = el('a', 'link', 'Download the voice note');
     download.href = player.src;
     download.download = 'shop-quote-' + lang + '.wav';
     const shareAudio = el('button', 'link', 'Share audio');
@@ -677,10 +677,10 @@ function offerCard(item, offers, best, practice) {
     const file = new File([bytes], download.download, { type: 'audio/wav' });
     shareAudio.hidden = !navigator.canShare?.({ files: [file] });
     shareAudio.onclick = async () => {
-      try { await navigator.share({ files: [file], title: 'Shop quote voiceover' }); }
+      try { await navigator.share({ files: [file], title: 'Shop price voice note' }); }
       catch (error) { if (error.name !== 'AbortError') fail(new Error('Sharing failed. Download the audio and attach it in WhatsApp.')); }
     };
-    audio.replaceChildren(el('p', '', 'Sarvam Content Studio voiceover · Bulbul · ' + lang + ' · ' + result.ms + ' ms'), player, download, shareAudio);
+    audio.replaceChildren(el('p', '', 'Voice note by Sarvam Bulbul · ' + lang + ' · ' + result.ms + ' ms'), player, download, shareAudio);
   });
   card.append(copy, language, localise, catalogueLabel, speak, audio, share);
   return card;
@@ -689,18 +689,18 @@ function offerCard(item, offers, best, practice) {
 function quoteTools(shop) {
   const panel = el('div', 'quote-tools');
   const language = el('select');
-  language.setAttribute('aria-label', 'Translate quote and summary for ' + shop.name);
+  language.setAttribute('aria-label', 'Translate the price and summary for ' + shop.name);
   for (const l of status.languages || []) {
     if (l.code !== 'en-IN') language.add(new Option(l.name, l.code));
   }
   language.value = [$('lang').value, shop.lang, 'hi-IN'].find(code => code && code !== 'en-IN');
-  const translate = el('button', 'link', 'Translate quote & summary');
+  const translate = el('button', 'link', 'Translate this');
   translate.type = 'button';
   const output = el('p');
   output.setAttribute('aria-live', 'polite');
   const trace = shop.extraction;
   const evidence = el('details', 'evidence');
-  evidence.append(el('summary', '', 'Review call evidence'));
+  evidence.append(el('summary', '', 'How this call went'));
   evidence.append(el('p', '', [shop.origin || (shop.practice ? 'Browser practice' : shop.test ? 'Test line' : 'Shop call'),
     shop.lang, shop.quoteSource, Number.isFinite(shop.seconds) ? shop.seconds + ' s' : ''].filter(Boolean).join(' · ')));
   const replies = (shop.latency || []).filter(Number.isFinite);
@@ -710,10 +710,10 @@ function quoteTools(shop) {
     evidence.append(el('p', '', [clock, row.service, row.lang, row.result, Number.isFinite(row.ms) ? row.ms + ' ms' : ''].filter(Boolean).join(' · ')));
   }
   panel.append(evidence);
-  const origin = trace ? trace.model + ' · ' + trace.ms + ' ms' + (trace.recovered ? ' · Price recovered from transcript' : ' · Price checked against transcript') : shop.origin || 'Shop transcript · extraction method unavailable';
+  const origin = trace ? trace.model + ' · ' + trace.ms + ' ms' + (trace.recovered ? ' · Price recovered from transcript' : ' · Price checked against transcript') : shop.origin || 'From the conversation';
   panel.append(el('small', '', origin + ' · Review the transcript for price, stock and warranty.'));
   const price = shop.result.final_price;
-  const summary = (price ? 'Shop quote: ' + price + ' rupees. ' : 'No confirmed price. ') + detail(shop);
+  const summary = (price ? 'Shop quote: ' + price + ' rupees. ' : 'No price yet. ') + detail(shop);
   panel.append(el('p', '', summary), language, translate, output);
   language.onchange = () => { output.textContent = ''; };
   translate.onclick = async () => {
@@ -732,10 +732,10 @@ function quoteTools(shop) {
 
 function discussion(shop) {
   const block = el('div', 'quote-tools');
-  block.append(el('strong', '', 'Discussion summary'), el('p', '', detail(shop) || 'No confirmed terms yet.'));
-  if (shop.result?.final_price) block.append(el('p', '', 'Quoted price · ' + inr(shop.result.final_price)));
-  if (shop.result?.matches === false) block.append(el('p', '', 'Does not meet your requirements.'));
-  if (shop.result?.in_stock === 'unknown') block.append(el('p', '', 'Availability unconfirmed.'));
+  block.append(el('strong', '', 'In short'), el('p', '', detail(shop) || 'Nothing settled yet.'));
+  if (shop.result?.final_price) block.append(el('p', '', 'Their price · ' + inr(shop.result.final_price)));
+  if (shop.result?.matches === false) block.append(el('p', '', 'Not what you asked for.'));
+  if (shop.result?.in_stock === 'unknown') block.append(el('p', '', 'Stock not checked.'));
   const replies = shop.lines.filter(l => l.who === 'shop' && !l.aside);
   const reopening = replies.find(l => /khulegi|खुलेगी|khulega|खुलेगा|reopen|open again/i.test(l.text));
   if (reopening) block.append(el('p', '', 'Reopening · ' + reopening.text));
@@ -819,7 +819,7 @@ async function talk(shopId = "", round = null) {
     if (round && m.type === 'settled') round.result = m.result || {};
     if (round && m.type === 'end') {
       $('disconnect').disabled = true;
-      phase('Checking quote');
+      phase('Checking the price');
       mic.getTracks().forEach(t => t.stop());
     }
     if (m.type === 'clear') { playing.forEach(s => s.stop()); playing.clear(); at = 0; }
@@ -838,7 +838,7 @@ async function talk(shopId = "", round = null) {
   if (round) round.finish = () => {
     if (ws.readyState !== 1) return ws.close();
     $('disconnect').disabled = true;
-    phase('Checking quote');
+    phase('Checking the price');
     mic.getTracks().forEach(t => t.stop());
     ws.send('finish');
   };
@@ -878,7 +878,7 @@ function testShops(ids, item = hunt?.product) {
     catch (err) { dialog.close(); fail(err); return; }
     if (ids.length && hunt.preferences && JSON.stringify(hunt.preferences) !== JSON.stringify(limits)) {
       dialog.close();
-      return fail(new Error('Your requirements changed. Find shops again to start a fresh comparison.'));
+      return fail(new Error('You changed the details. Find shops again to start fresh.'));
     }
     dialog.close();
     resetPractice();
@@ -918,7 +918,7 @@ function renderPractice() {
     chip.title = s.name;
     return chip;
   }));
-  $('dealbest').textContent = r.best ? 'Best confirmed · ' + inr(r.best.price) + ' · ' + r.best.name : 'No confirmed offer yet';
+  $('dealbest').textContent = r.best ? 'Best price · ' + inr(r.best.price) + ' · ' + r.best.name : 'No price yet';
   const box = $('lines');
   const lines = r.voice ? hunt.shops.find(s => s.id === (shop.id ? 'you-' + shop.id : 'you'))?.lines || [] : r.lines;
   box.replaceChildren(...lines.map(l => el('div', 'l ' + l.who, l.text)));
@@ -936,7 +936,7 @@ function renderPractice() {
     const d = el('details', 'pastshop');
     d.open = entry.expanded;
     d.ontoggle = () => { entry.expanded = d.open; };
-    d.append(el('summary', '', entry.name + ' · ' + (entry.result?.final_price ? inr(entry.result.final_price) + (entry.price ? '' : ' quoted · match or budget not confirmed') : 'No price captured')));
+    d.append(el('summary', '', entry.name + ' · ' + (entry.result?.final_price ? inr(entry.result.final_price) + (entry.price ? '' : ' · size or budget not checked') : 'No price')));
     d.append(quoteTools(entry));
     d.append(discussion(entry));
     for (const l of entry.lines) d.append(el('p', '', (l.who === 'shop' ? 'Shop: ' : 'Buyer: ') + l.text));
@@ -972,7 +972,7 @@ function startShop(r) {
     talk(shop.id, r).catch(e => {
       if (session !== r || r.index !== position || !r.active) return;
       fail(e);
-      phase('Microphone unavailable');
+      phase('Microphone not working');
       $('disconnect').textContent = 'Skip shop';
     });
   } else {
@@ -1006,7 +1006,7 @@ $('quoteForm').onsubmit = event => {
   r.quote = Math.min(r.quote ?? Infinity, price);
   const facts = { preferences: r.limits, onlinePrice: r.item.onlinePrice, rival: r.best };
   const bid = nextOffer(facts, [r.quote], r.offers);
-  const reference = prior && prior < r.quote && !r.offers.length && bid && bid < prior ? 'Another shop quoted ' + inr(prior) + '. ' : '';
+  const reference = prior && prior < r.quote && !r.offers.length && bid && bid < prior ? 'Another shop is giving it for ' + inr(prior) + '. ' : '';
   r.bid = bid;
   if (bid) r.offers.push(bid);
   const answer = bid ? reference + 'Could you do ' + inr(bid) + '?' :
@@ -1053,7 +1053,7 @@ function completeShop(r, result) {
   const price = result.final_price;
   const matched = price > 0 && (!r.limits.max || price <= r.limits.max) && (!r.limits.min || price >= r.limits.min) && result.in_stock === 'yes' && (!r.limits.notes || result.matches === true);
   const source = hunt.shops.find(s => s.id === (shop.id ? 'you-' + shop.id : 'you'));
-  if (source?.extraction) recordStep(source.extraction.model, 'Read quote for ' + shop.name, source.lang, source.extraction.ms);
+  if (source?.extraction) recordStep(source.extraction.model, 'Read the price from ' + shop.name, source.lang, source.extraction.ms);
   r.history.push({ name: shop.name, lines, result, extraction: source?.extraction, activity: source?.activity, latency: source?.latency, seconds: source?.seconds, quoteSource: source?.quoteSource, origin: r.voice ? 'Browser voice transcript' : 'Typed practice quote', lang: source?.lang || hunt.lang, price: matched ? price : null });
   if (matched && (!r.best || price < r.best.price)) r.best = { name: shop.name, price };
   $('quoteForm').hidden = true;
@@ -1112,7 +1112,7 @@ function fillSparx() {
   $('lang').value = '';
   drawLangs();
   $('dictation').textContent = '';
-  $('notes').value = 'Blue men’s flip-flops only. Any UK size from 8 to 12 works. Ask if they can deliver today. If delivery is unavailable, tell them that I or a friend will pick up the pair.';
+  $('notes').value = 'Blue men’s flip-flops only. Any UK size from 8 to 12 works. Ask if they can deliver today. If they can’t deliver, say I or a friend will come and pick it up.';
   resetMaximum();
   $('budget-max').value = '304';
   $('budget-below').value = '280';

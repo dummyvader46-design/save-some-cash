@@ -8,9 +8,9 @@ export function compare(shops, online, bestId) {
     const last = r?.final_price > 0 ? r.final_price : null;
     const first = r?.first_price > last ? r.first_price : null;
     return { id, name, lines: lines || [], first, last, matched: !!(last && matched), best: !!last && id === bestId,
-      stock: r ? { yes: 'In stock', no: 'Not in stock', can_arrange: 'Can arrange it' }[r.in_stock] || 'Stock not confirmed' : '',
+      stock: r ? { yes: 'In stock', no: 'Not in stock', can_arrange: 'Can arrange it' }[r.in_stock] || 'Stock not checked' : '',
       off: first ? first - last : 0, saved: last && online ? online - last : null, why: last ? '' : why || 'No price given',
-      terms: r ? [r.gst_bill == null ? 'GST bill not confirmed' : r.gst_bill ? 'GST bill' : 'No GST bill', r.warranty == null ? 'Warranty not confirmed' : r.warranty ? 'Warranty' : 'No warranty'] : [],
+      terms: r ? [r.gst_bill == null ? 'GST bill not checked' : r.gst_bill ? 'GST bill' : 'No GST bill', r.warranty == null ? 'Warranty not checked' : r.warranty ? 'Warranty' : 'No warranty'] : [],
       note: String(r?.note || '').trim() };
   });
   const rank = x => (x.best ? 0 : x.matched ? 1 : x.last ? 2 : 3);
@@ -29,7 +29,7 @@ export function comparison(shops, { online, bestId, key }) {
   box.append(el('h2', '', 'Price comparison'), el('p', 'small', `${priced} of ${t.rows.length} ${t.rows.length === 1 ? 'shop' : 'shops'} gave a price.` + (t.online && priced ? ` Online it is ${inr(t.online)}.` : '')));
   const table = el('table');
   const head = el('tr');
-  for (const h of ['Shop', 'First price', 'Final price', 'Bargaining', 'Bill and terms', 'Conversation']) head.append(Object.assign(el('th', '', h), { scope: 'col' }));
+  for (const h of ['Shop', 'First price', 'Final price', 'Bargaining', 'Bill and warranty', 'Conversation']) head.append(Object.assign(el('th', '', h), { scope: 'col' }));
   const thead = el('thead'), body = el('tbody');
   thead.append(head);
   for (const x of t.rows) {
@@ -53,7 +53,7 @@ export function comparison(shops, { online, bestId, key }) {
       put('last', t.at(x.last));
     }
     cell('Bargaining', ...(x.last ? [line, el('small', '', x.off ? `${inr(x.off)} bargained off` : 'Price didn’t move')] : ['–']));
-    cell('Bill and terms', ...(x.terms.length ? [x.terms.join(' · '), ...(x.note ? [el('small', '', x.note)] : [])] : ['–']));
+    cell('Bill and warranty', ...(x.terms.length ? [x.terms.join(' · '), ...(x.note ? [el('small', '', x.note)] : [])] : ['–']));
     const talk = el('tr', 'said'), said = el('td'), id = key + x.id;
     said.colSpan = 6;
     const lines = el('div', 'lines');

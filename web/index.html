@@ -21,7 +21,7 @@
 <dialog id="guide" aria-labelledby="guideTitle">
   <form method="dialog"><button aria-label="Close" autofocus>×</button></form>
   <h2 id="guideTitle">How it works</h2>
-  <ol><li>Enter a product and your area. Add the sizes, features or prices you care about.</li><li>Pick up to 3 nearby shops and our AI phones them, from 10 AM to 8 PM IST. It asks about stock and negotiates a price. You can also play the shopkeeper in your browser.</li><li>Compare quotes and read each conversation. You decide whether to buy.</li></ol>
+  <ol><li>Tell us what you want and where you are. Add a size, colour or budget if you like.</li><li>Pick up to 3 nearby shops and our AI phones them, from 10 AM to 8 PM IST. It asks if they have it and bargains. You can also play the shopkeeper yourself.</li><li>See every price side by side and read each call. You decide what to buy.</li></ol>
 </dialog>
 <main>
   <section class="ask">
@@ -70,17 +70,17 @@
           </div>
           <small id="dictation" role="status"></small>
         </div>
-        <div><label for="budget-mode">Maximum price (₹)</label><details class="price-help"><summary aria-label="About maximum price">ⓘ</summary>Highest amount you are willing to pay for this product.</details>
+        <div><label for="budget-mode">Maximum price (₹)</label><details class="price-help"><summary aria-label="About maximum price">ⓘ</summary>The most you’ll pay.</details>
           <select id="budget-mode"><option value="custom">Custom</option></select>
           <input id="budget-max" aria-label="Custom maximum price in rupees" type="number" min="1" max="9999999" placeholder="Enter amount" style="margin-top:6px"></div>
-        <div><label for="budget-below">Target price (₹)</label><details class="price-help"><summary aria-label="About target price">ⓘ</summary>Once a shop confirms a matching offer at or below this amount, we stop bargaining and skip the remaining shops. You approve the purchase.</details><input id="budget-below" type="number" min="2" max="9999999" placeholder="e.g. 290"></div>
-        <small>Enter a target lower than the maximum. You decide whether to buy.</small>
+        <div><label for="budget-below">Target price (₹)</label><details class="price-help"><summary aria-label="About target price">ⓘ</summary>If a shop says yes at this price or less, we stop there. You still decide.</details><input id="budget-below" type="number" min="2" max="9999999" placeholder="e.g. 290"></div>
+        <small>Keep the target below the maximum.</small>
       </div>
           </details>
           <button class="main" id="find">Find my shop</button>
         </form>
   <div hidden id="bill" class="quote-tools">
-    <p>Send a PDF, JPG or PNG up to 2 MB to Sarvam Document AI. Check the extracted terms before comparing.</p>
+    <p>Pick a PDF or photo of a bill, up to 2 MB. Sarvam Document AI reads it. Check what it found.</p>
     <input type="file" id="billfile" aria-label="Choose a purchase document" accept="application/pdf,image/jpeg,image/png">
     <button type="button" id="extractBill" class="try">Read document</button>
     <p id="billstatus" role="status"></p>
@@ -162,8 +162,8 @@
         <form id="quoteForm" hidden>
           <label for="shopQuote">Your price as shopkeeper (₹)</label>
           <input id="shopQuote" type="number" min="1" max="9999999" required placeholder="Enter your quote">
-          <button class="main" type="submit">Send quote</button>
-          <button type="button" id="agree" class="callone" hidden>Accept bid</button>
+          <button class="main" type="submit">Send price</button>
+          <button type="button" id="agree" class="callone" hidden>Say yes</button>
         </form>
         <div id="roundButtons" hidden>
           <button type="button" id="disconnect" class="stop">Hang up</button>
@@ -203,10 +203,10 @@
   </section>
   <section class="faq" aria-labelledby="faq-title">
     <h2 id="faq-title">Before you call</h2>
-    <details><summary>Can I try it without calling a shop?</summary><p>Yes. Enter a product, choose Test as shopkeeper and allow microphone access. Answer as the shopkeeper and try giving different prices for two sizes.</p></details>
+    <details><summary>Can I try it without calling a shop?</summary><p>Yes. Add a product, press Test as shopkeeper and allow the microphone. You play the shopkeeper: say a price and see how it bargains.</p></details>
     <details><summary>Who gets called?</summary><p>The shops you pick, on their listed numbers, after you confirm. Calls go out from 10 AM to 8 PM IST. You can have up to 6 shops called a day, and there is a daily limit for the whole site.</p></details>
-    <details><summary>Will the assistant buy anything?</summary><p>No. Compare the quotes and check the transcript for the exact model, size and terms. You decide whether to buy.</p></details>
-    <details><summary>What happens to the conversation?</summary><p>The app streams audio without saving a recording. Written conversations stay on the server for seven days. The shopping helper runs on Sarvam, so what you type or say to it is processed there. The assistant identifies itself as AI when asked.</p></details>
+    <details><summary>Will the assistant buy anything?</summary><p>No. It only finds prices. Read the call to check the model and size, then buy it yourself.</p></details>
+    <details><summary>What happens to the conversation?</summary><p>We don’t record the calls. Written conversations stay on the server for seven days. The shopping helper runs on Sarvam, so what you type or say to it is processed there. It says it is an AI if the shop asks.</p></details>
   </section>
 </main>
 <dialog id="testshop" aria-labelledby="testtitle">

@@ -26,7 +26,7 @@ test('the comparison puts the cheapest matching shop first and never invents a p
   assert.deepEqual(t.rows.map(x => x.name), ['D', 'A', 'C', 'B']);
   assert.deepEqual(t.rows.map(x => x.last), [65000, 66000, 60000, null]);
   assert.deepEqual([t.rows[1].off, t.rows[1].saved, t.rows[0].first], [2000, 3900, null]);
-  assert.deepEqual([t.rows[3].why, t.rows[0].terms.join()], ['No answer', 'GST bill,Warranty not confirmed']);
+  assert.deepEqual([t.rows[3].why, t.rows[0].terms.join()], ['No answer', 'GST bill,Warranty not checked']);
   assert.ok(t.at(60000) < t.at(66000) && t.at(66000) < t.at(69900));
   assert.equal(compare([{ id: 'x', name: 'X', result: r(null, null) }], null, null).lo, null);
 });

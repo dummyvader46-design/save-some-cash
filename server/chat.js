@@ -8,6 +8,7 @@ import { lookUpProduct } from './product.js';
 import { createHunt, view, callsShut } from './hunt.js';
 import { preferences } from './preferences.js';
 import { LANGS } from './languages.js';
+import { everyday } from './everyday.js';
 import { summary, settled } from './agents.js';
 import { similar, remember } from './ideas.js';
 import { speech } from './voice/tts.js';
@@ -22,7 +23,8 @@ What to do, in this order:
 3. Then call offer_calls with the three best shops: likely to sell it, near, well rated. That puts a button on their screen. Only their press starts the calls.
 4. When they say the calls are over, or ask how it went, call check_prices and tell them the best price, the shop, and what they save.
 How to talk:
-- One or two short sentences, under 35 words in all. Everyday words. Never lists, markdown, links or emoji. The screen already shows the shops.
+- Talk like a friend who shops a lot: small, day-to-day words, mixed with the English words everyone uses, such as price, shop, stock, discount, call, time, area, option, thank you, sorry. Never textbook or office words in any language: in Hindi no क्षमा करें, धन्यवाद, कृपया, उपलब्ध, सहायता, विवरण, इलाका खोजना; say sorry, thank you, please, मिल जाएगा, help, details, ढूँढना. In Tamil the way people speak (இருக்கா, வேணும், சொல்லுங்க), not written Tamil. The same in every other language.
+- One or two short sentences, under 35 words in all. Never lists, markdown, links or emoji. The screen already shows the shops.
 - Never say the same thing twice.
 - Never say a shop was called, or give a price, stock or saving, unless a tool told you so. If a tool fails, say what went wrong in simple words.
 - Reply in the language and letters the note in brackets asks for. Never mention the note.
@@ -183,7 +185,7 @@ export function chatDesk({ limit, ceiling, cleanProduct, mark }) {
         else if (!over && (!c.speaks || text.split(' ').length > 2)) c.speaks = (await languageOf(text)) || c.speaks;
         const { lang, roman } = c.speaks || {};
         const note = lang ? `\n\n(Reply in ${LANGS[lang].name}${roman ? ', written in English letters' : ''}, and say it once.)` : '';
-        const once = onceOnly(over ? '' : text, t => ((c.said += t), emit({ type: 'text', text: t }))), onText = once.add;
+        const once = onceOnly(over ? '' : text, x => { const t = everyday(x, lang || 'hi-IN'); c.said += t; emit({ type: 'text', text: t }); }), onText = once.add;
         let wants = await read(await agents('/v1/responses', { id: c.conversation, agentId: id, message: { id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text: text + note }] } }), onText);
         for (let round = 0; wants && round < 8; round++) {
           const results = [];
