@@ -12,7 +12,7 @@ Tell it what you want and where you are. It finds local shops, rings them, talks
 
 **https://save-some-cash.13-207-128-220.sslip.io/demo**
 
-70 seconds, with sound. You ask for a phone, the AI finds three shops, rings them, bargains in Hindi and shows you the best price. The voice speaks Hinglish and the words on screen are in English. You can also press the picture above.
+Two minutes, with sound. A street of small shops goes dark as shopping moves online. Then you ask for a phone, the AI finds three shops, rings them, bargains in Hindi and shows you the best price, and the street lights up again. The voice speaks Hinglish and the words on screen are in English. You can also press the picture above.
 
 *Shops, prices and conversations in the pictures on this page are examples.*
 
