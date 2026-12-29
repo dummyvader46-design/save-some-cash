@@ -8,11 +8,15 @@ Tell it what you want and where you are. It finds local shops, rings them, talks
 
 [![A tag for the online price hangs beside a lower tag from a local shop. The gap between them is a block of amber glass marked ₹4,900](docs/price-gap.jpg)](https://save-some-cash.13-207-128-220.sslip.io/demo)
 
-*Press the picture to watch the one-minute demo.*
+## Watch the demo
+
+**https://save-some-cash.13-207-128-220.sslip.io/demo**
+
+70 seconds, with sound. You ask for a phone, the AI finds three shops, rings them, bargains in Hindi and shows you the best price. The voice speaks Hinglish and the words on screen are in English. You can also press the picture above.
 
 *Shops, prices and conversations in the pictures on this page are examples.*
 
-**On this page:** [Why it exists](#why-it-exists) · [What it does for you](#what-it-does-for-you) · [Five ways to use it](#five-ways-to-use-it) · [Give it to Claude, Muse or your own agent](#2-give-it-to-your-ai-agent-mcp) · [API](#4-plain-api-from-any-code) · [What makes it different](#what-makes-it-different) · [Sarvam inside](#sarvam-is-the-whole-call) · [Run it yourself](#run-locally) · [Limits](#limits-and-good-calling)
+**On this page:** [Watch the demo](#watch-the-demo) · [Why it exists](#why-it-exists) · [What it does for you](#what-it-does-for-you) · [Five ways to use it](#five-ways-to-use-it) · [Give it to Claude, Muse or your own agent](#2-give-it-to-your-ai-agent-mcp) · [API](#4-plain-api-from-any-code) · [What makes it different](#what-makes-it-different) · [Sarvam inside](#sarvam-is-the-whole-call) · [Run it yourself](#run-locally) · [Limits](#limits-and-good-calling)
 
 ## Why it exists
 
