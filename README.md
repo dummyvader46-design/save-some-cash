@@ -24,7 +24,7 @@ We built this for both of you.
 
 You tell it what you want the way you would tell a friend: "an iPhone 16, somewhere near Koramangala". Say it in any of 11 languages, type it, paste an Amazon or Flipkart link, or send a photo. If all you know is that you need "something to cook rice", it will suggest what to look for.
 
-It finds nearby shops with a phone number and lists the ones most likely to have it first. You choose up to three. Nobody is called until you say so.
+It finds nearby shops with a phone number and puts the ones most likely to have it at the top. You choose up to three. Nobody is called until you say so.
 
 ![The shopping helper has found three shops and shows a button, Call these 3 shops](docs/helper.jpg)
 
