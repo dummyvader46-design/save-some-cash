@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { config, log } from './config.js';
+import { config, log, voiceReady } from './config.js';
 import { lookUpProduct } from './product.js';
 import { createHunt, view, callsShut } from './hunt.js';
 import { preferences } from './preferences.js';
@@ -229,7 +229,7 @@ export function chatDesk({ limit, ceiling, cleanProduct, mark }) {
     async say(req, { chat }) {
       limit(req, 'say', 60);
       const c = chats.get(String(chat || ''));
-      if (!c?.said || !config.streamVoice) throw refuse('Voice is off right now. You can read the reply.', 503);
+      if (!c?.said || !voiceReady()) throw refuse('Voice is off right now. You can read the reply.', 503);
       ceiling(req, 'say', config.dailyChats * 6);
       return { audio: (await speech(c.said.slice(0, 500), c.speaks?.lang || 'en-IN')).toString('base64') };
     },

@@ -157,7 +157,7 @@ test('presses the right key in a menu, stays quiet in the queue, greets the pers
 });
 test('a voice that streams over HTTP: phone-format sound, the same speaker in every language, and its name kept out of errors', async () => {
   const { config } = await import('../server/config.js');
-  const { Voice } = await import('../server/voice/tts.js');
+  const { Voice, mainVoiceBack } = await import('../server/voice/tts.js');
   const { LANGS } = await import('../server/languages.js');
   config.streamVoice = 'some-voice';
   try {
@@ -174,6 +174,40 @@ test('a voice that streams over HTTP: phone-format sound, the same speaker in ev
   } finally {
     config.streamVoice = '';
     S.streamFails = false;
+    mainVoiceBack();
+  }
+});
+test('when the main voice stops working, Bulbul v4 Flash says the same line, in every language and for the helper too', async () => {
+  const { config } = await import('../server/config.js');
+  const { Voice, speech, mainVoiceBack } = await import('../server/voice/tts.js');
+  const { LANGS } = await import('../server/languages.js');
+  config.streamVoice = 'some-voice';
+  S.streamFails = 'some-voice';
+  try {
+    for (const lang of Object.keys(LANGS)) {
+      mainVoiceBack();
+      const from = S.streamed.length;
+      let n = 0;
+      await new Voice().say('ok', lang, b => (n += b.length));
+      assert.equal(n, 1600, lang); // said once, in full
+      const sent = S.streamed.slice(from);
+      assert.deepEqual(sent.map(s => s.model), ['some-voice', 'bulbul:v4-flash']);
+      assert.deepEqual([sent[1].speaker, sent[1].language_code, sent[1].text], ['ashutosh_hi_conversational', lang, 'ok']);
+    }
+    const from = S.streamed.length;
+    await new Voice().say('ok', 'hi-IN', () => {});
+    assert.deepEqual(S.streamed.slice(from).map(s => s.model), ['bulbul:v4-flash']); // the next line doesn't wait for another failure
+    mainVoiceBack();
+    assert.ok((await speech('ok', 'gu-IN')).length);
+    assert.equal(S.streamed.at(-1).model, 'bulbul:v4-flash');
+    S.streamFails = false;
+    mainVoiceBack();
+    await new Voice().say('ok', 'hi-IN', () => {});
+    assert.equal(S.streamed.at(-1).model, 'some-voice'); // and it goes back once the main voice works
+  } finally {
+    config.streamVoice = '';
+    S.streamFails = false;
+    mainVoiceBack();
   }
 });
 

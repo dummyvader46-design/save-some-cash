@@ -92,7 +92,7 @@ const caller = code => {
 };
 
 const routes = {
-  'GET /api/status': () => ({ voice: voiceReady(), phone: phoneReady(), test: !!config.testPhone, shut: callsShut(), chat: chatReady(), speaks: !!config.streamVoice, languages: Object.entries(LANGS).map(([code, l]) => ({ code, name: l.name })) }),
+  'GET /api/status': () => ({ voice: voiceReady(), phone: phoneReady(), test: !!config.testPhone, shut: callsShut(), chat: chatReady(), speaks: voiceReady(), languages: Object.entries(LANGS).map(([code, l]) => ({ code, name: l.name })) }),
   'GET /api/places': async req => {
     limit(req, 'places', 400);
     return (await suggest(new URL(req.url, 'http://x').searchParams.get('q'))).map(withLangs);

@@ -45,7 +45,7 @@ export async function fakeSarvam() {
       res.on('close', () => f.streaming--);
       if (f.streaming > (f.streamMax || 99)) return res.writeHead(429).end('{"error":"too many"}');
       if (f.streamSlow) await wait(f.streamSlow);
-      if (f.streamFails) return res.writeHead(400).end(`{"error":"no ${b.model}"}`);
+      if (f.streamFails === true || (f.streamFails && f.streamFails === b.model)) return res.writeHead(400).end(`{"error":"no ${b.model}"}`);
       res.writeHead(200, { 'content-type': 'audio/mulaw' });
       return res.end(Buffer.alloc(1600, 0xff));
     }

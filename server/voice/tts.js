@@ -4,8 +4,7 @@ import { config, log } from '../config.js';
 
 // One voice on every call, whatever the language, so it stays the same person when the language changes mid-call
 const SPEAKER = 'ashutosh_hi_conversational';
-const FLASH = ['hi-IN', 'en-IN', 'kn-IN', 'mr-IN', 'ta-IN', 'te-IN']; // over the socket: Bulbul v4 Flash for these, v3's all-round voice for the rest
-const bulbul = lang => (FLASH.includes(lang) ? { model: 'bulbul:v4-flash', speaker: SPEAKER } : { model: 'bulbul:v3', speaker: 'shubh' });
+const BULBUL = 'bulbul:v4-flash'; // speaks all 11 languages
 
 let client;
 // Google's library takes seconds to get ready, so the server does it when it starts, not on someone's first call
@@ -31,6 +30,16 @@ async function googleSay(text, lang, push, signal) {
   });
 }
 
+// The main voice can stop working: its access can end, or it can have a bad minute. Then Bulbul v4 Flash says the line instead,
+// in the same speaker's voice, and keeps the job for five minutes before the main voice is tried again.
+let backupUntil = 0;
+const voiceNow = () => (!config.streamVoice || Date.now() < backupUntil ? BULBUL : config.streamVoice);
+export const mainVoiceBack = () => (backupUntil = 0);
+const useBackup = why => {
+  if (Date.now() >= backupUntil) log('voice: using the backup,', why.replaceAll(config.streamVoice || '-', 'the voice'));
+  backupUntil = Date.now() + 5 * 60e3;
+};
+
 // The voice refuses too many requests at once ("429"), so they take turns: sentences for a live call first, lines made ahead of time after
 const AT_ONCE = 3;
 let busy = 0;
@@ -44,12 +53,20 @@ async function streamSay(text, lang, push, signal) {
   await turn(!!signal);
   try {
     if (signal?.aborted) return;
+    let begun = false;
+    const out = b => ((begun = true), push(b));
     for (let tries = 0; ; tries++) {
+      const model = voiceNow();
       try {
-        return await streamOnce(text, lang, push, signal);
+        return await streamOnce(text, lang, out, signal, model);
       } catch (e) {
-        if (!/^voice 429/.test(e.message) || tries >= 3 || signal?.aborted) throw e;
-        await new Promise(r => setTimeout(r, 300 * 2 ** tries));
+        if (signal?.aborted) throw e;
+        const full = /^voice 429/.test(e.message);
+        if (full && tries < 3) await new Promise(r => setTimeout(r, 300 * 2 ** tries));
+        else if (model !== BULBUL) {
+          useBackup(e.message);
+          if (begun) throw e; // half the line is out already, so it isn't said twice. The next line uses the backup
+        } else throw e;
       }
     }
   } finally {
@@ -57,7 +74,7 @@ async function streamSay(text, lang, push, signal) {
   }
 }
 // A Sarvam voice that streams over plain HTTP: one request per sentence, raw phone-format audio back.
-async function streamOnce(text, lang, push, signal) {
+async function streamOnce(text, lang, push, signal, model) {
   const slow = new AbortController();
   const timer = setTimeout(() => slow.abort(new Error('voice: no audio in 8 s')), 8000);
   try {
@@ -65,9 +82,9 @@ async function streamOnce(text, lang, push, signal) {
       method: 'POST',
       signal: AbortSignal.any([slow.signal, ...(signal ? [signal] : [])]),
       headers: { 'api-subscription-key': config.sarvamKey, 'content-type': 'application/json' },
-      body: JSON.stringify({ text, language_code: lang, model: config.streamVoice, speaker: SPEAKER, speech_sample_rate: 8000, output_audio_codec: 'mulaw' }),
+      body: JSON.stringify({ text, language_code: lang, model, speaker: SPEAKER, speech_sample_rate: 8000, output_audio_codec: 'mulaw' }),
     });
-    if (!r.ok) throw new Error(`voice ${r.status}: ${(await r.text()).replaceAll(config.streamVoice, 'the voice').slice(0, 160)}`);
+    if (!r.ok) throw new Error(`voice ${r.status}: ${(await r.text()).replaceAll(model, 'the voice').slice(0, 160)}`);
     for await (const b of r.body) {
       clearTimeout(timer);
       if (signal?.aborted) return;
@@ -92,12 +109,22 @@ export function wholeWav(b) {
 export async function speech(text, lang) {
   await turn(false);
   try {
-    const r = await fetch(`${config.sarvamHttp}/text-to-speech/stream`, {
-      method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'api-subscription-key': config.sarvamKey, 'content-type': 'application/json' },
-      body: JSON.stringify({ text, language_code: lang, model: config.streamVoice, speaker: SPEAKER, speech_sample_rate: 24000, output_audio_codec: 'wav' }),
-    });
-    if (!r.ok) throw Object.assign(new Error(`voice ${r.status}`), { code: 'VOICE' });
-    return wholeWav(Buffer.from(await r.arrayBuffer()));
+    const make = async model => {
+      const r = await fetch(`${config.sarvamHttp}/text-to-speech/stream`, {
+        method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'api-subscription-key': config.sarvamKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ text, language_code: lang, model, speaker: SPEAKER, speech_sample_rate: 24000, output_audio_codec: 'wav' }),
+      });
+      if (!r.ok) throw Object.assign(new Error(`voice ${r.status}`), { code: 'VOICE' });
+      return wholeWav(Buffer.from(await r.arrayBuffer()));
+    };
+    const model = voiceNow();
+    try {
+      return await make(model);
+    } catch (e) {
+      if (model === BULBUL) throw e;
+      useBackup(e.message);
+      return await make(BULBUL);
+    }
   } finally {
     next();
   }
@@ -113,11 +140,11 @@ export class Voice {
   }
   open(lang) {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${config.sarvamWs}/text-to-speech/ws?model=${encodeURIComponent(bulbul(lang).model)}&send_completion_event=true`, { headers: { 'api-subscription-key': config.sarvamKey } });
+      const ws = new WebSocket(`${config.sarvamWs}/text-to-speech/ws?model=${encodeURIComponent(BULBUL)}&send_completion_event=true`, { headers: { 'api-subscription-key': config.sarvamKey } });
       this.all.add(ws);
       const ping = setInterval(() => ws.readyState === 1 && ws.send('{"type":"ping"}'), 20000);
       ws.on('open', () => {
-        ws.send(JSON.stringify({ type: 'config', data: { language_code: lang, speaker: bulbul(lang).speaker, speech_sample_rate: '8000', output_audio_codec: 'mulaw', min_buffer_size: 30 } }));
+        ws.send(JSON.stringify({ type: 'config', data: { language_code: lang, speaker: SPEAKER, speech_sample_rate: '8000', output_audio_codec: 'mulaw', min_buffer_size: 30 } }));
         resolve(ws);
       });
       ws.on('error', reject);

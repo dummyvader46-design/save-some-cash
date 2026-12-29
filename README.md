@@ -274,7 +274,7 @@ flowchart LR
 | Saaras v4 | Hears the shopkeeper in real time and detects the language. | [Speech recognition](server/voice/stt.js) |
 | Sarvam 105B Conversations | Writes each reply during the call, streamed word by word. | [Conversation requests](server/sarvam.js) |
 | Sarvam Prism | Judges pauses, holds, recordings and bots during a call. Before it, picks the right kind of shop and ranks shops by how likely they are to sell the product. | [Turns](server/voice/turns.js), [who is speaking](server/voice/who.js), [shop search](server/hunt.js) |
-| Bulbul v4 Flash and v3 | Speaks in all 11 languages: v4 Flash where it has a conversational voice for that language, v3 for the rest. | [Voice](server/voice/tts.js) |
+| Bulbul v4 Flash | Speaks in all 11 languages, in one voice, so it stays the same person when the language changes mid-call. | [Voice](server/voice/tts.js) |
 | Sarvam 105B | Turns the finished conversation into prices, stock, bill and warranty. | [Result extraction](server/hunt.js) |
 | Sarvam Dictate | Lets the buyer say what they need instead of typing it. | [Dictate route](server/index.js) |
 | Managed Agents (Sarvam 105B) | Runs the shopping helper: a chat you can type or talk to instead of filling in the form. Its tools find shops, suggest products and read results. It can offer to call shops, never start a call. | [Shopping helper](server/chat.js) |
