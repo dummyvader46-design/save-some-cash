@@ -2,6 +2,7 @@ import { nextOffer } from './offer.js';
 import { purchase } from './purchase.js';
 import { comparison } from './compare.js';
 import { startChat } from './chat.js';
+import { decodeMu } from './desk.js';
 const $ = id => document.getElementById(id);
 function recordStep(service, result, lang, ms) {
   const time = new Date().toLocaleTimeString('en-IN');
@@ -599,7 +600,7 @@ function drawComparison() {
   const fresh = box.hidden && watched;
   watched = false;
   box.dataset.key = key;
-  box.replaceChildren(comparison(shops, { online, bestId, key: round?.key || hunt.id }));
+  box.replaceChildren(comparison(shops, { online, bestId, key: round?.key || hunt.id, product: (round ? round.item : hunt.product)?.name }));
   box.hidden = false;
   if (fresh && !round) helper.callsOver(hunt.id);
   if (fresh) box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
@@ -776,7 +777,6 @@ $('playshop').onclick = () => testShops(picked.size ? [...picked] : toCall(hunt)
 // ---- talk to it from the browser ----
 let hangUp = () => {};
 $('hang').onclick = () => session?.finish ? session.finish() : hangUp();
-const decodeMu = b => { const u = ~b & 255, t = (((u & 15) << 3) + 132) << ((u & 112) >> 4); return (u & 128 ? 132 - t : t - 132) / 32768; };
 async function talk(shopId = "", round = null) {
   hangUp();
   const position = round?.index;

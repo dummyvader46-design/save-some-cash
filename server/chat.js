@@ -40,8 +40,8 @@ const SETTINGS = {
   builtin_tools: { web_search: false, clarify: false, sandbox: false, code_mode: false, todo: false, schedules: false, subagents: false }, functions: FUNCTIONS, function_timeout_seconds: 60,
 };
 
-const agents = async (p, body, headers = {}, method = 'POST') => {
-  const r = await fetch(config.agentsHttp + p, { method, signal: AbortSignal.timeout(60000), headers: { authorization: 'Bearer ' + config.sarvamKey, 'x-panja-origin': 'managed_agents', 'content-type': 'application/json', ...headers }, ...(body && { body: JSON.stringify(body) }) });
+export const agents = async (p, body, headers = {}, method = 'POST') => {
+  const r = await fetch(config.agentsHttp + p, { method, signal: AbortSignal.timeout(60000), headers: { authorization: 'Bearer ' + config.sarvamKey, ...(!headers.cowork && { 'x-panja-origin': 'managed_agents' }), 'content-type': 'application/json', ...headers }, ...(body && { body: JSON.stringify(body) }) });
   if (!r.ok) throw Object.assign(new Error(`chat: ${p.split('/').at(-1)} ${r.status} ${(await r.text()).slice(0, 200)}`), { code: 'CHAT' });
   return r;
 };
@@ -63,7 +63,7 @@ const agent = () => (making ||= (async () => {
 })().catch(e => { making = null; throw e; }));
 
 // one streamed reply; ends with the tools it wants, if any
-async function read(r, onText) {
+export async function read(r, onText) {
   let buf = '', wants = null;
   const dec = new TextDecoder();
   for await (const chunk of r.body) {
@@ -72,7 +72,7 @@ async function read(r, onText) {
       const l = buf.slice(0, i).trim();
       if (!l.startsWith('data:') || l.includes('[DONE]')) continue;
       const e = JSON.parse(l.slice(5));
-      if (e.type === 'text-delta') onText(e.delta);
+      if (e.type === 'text-delta') onText(e.delta, e.id);
       else if (e.type === 'data-function-call-request') wants = e.data;
       else if (e.type === 'error') throw Object.assign(new Error('chat: ' + JSON.stringify(e).slice(0, 200)), { code: 'CHAT' });
     }

@@ -30,6 +30,11 @@ export const config = {
   sarvamWs: E.SARVAM_WS || 'wss://api.sarvam.ai',
   agentsHttp: E.SARVAM_AGENTS_HTTP || (TESTING ? E.SARVAM_HTTP || 'http://127.0.0.1:9' : 'https://chat.sarvamclaw.sarvam.ai'), // Sarvam Managed Agents: the chat
   dailyChats: +(E.DAILY_CHATS || 100), // new chats a day, all visitors together
+  payAgent: E.PAY_AGENT || '01MB0SPVKWESXXNZPSH2GMKQ8R', // "Before you pay", an agent made in Cowork
+  dailyChecklists: +(E.DAILY_CHECKLISTS || 100), // all visitors together
+  // the talk button: a Sarvam Voice Agent. Off until its key is set
+  voiceAgent: { key: E.VOICE_AGENTS_KEY || '', org: E.VOICE_AGENTS_ORG || '', workspace: E.VOICE_AGENTS_WORKSPACE || '', app: E.VOICE_AGENTS_APP || 'Save-Some-C-cac8ab5d-afca', http: E.VOICE_AGENTS_HTTP || (TESTING ? 'http://127.0.0.1:9' : 'https://apps.sarvam.ai/api/app-runtime') },
+  dailyVoiceMinutes: +(E.DAILY_VOICE_MINUTES || 30), // all visitors together
   replyModel: 'sarvam-105b-conversations', // made for live talk: no thinking pause
   readModel: 'sarvam-105b', // reads the finished call
   judgeModel: 'sarvam-prism',

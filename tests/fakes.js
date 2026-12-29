@@ -13,12 +13,13 @@ export async function fakeSarvam() {
     // Managed Agents: f.agent(text or tool results) gives { say } or { calls: [[name, arguments]] }
     if (req.url === '/v2/agents') return (f.agents ||= []).push(b), json({ id: 'agent-1' });
     if (/^\/v2\/agents\/agent-1\/(versions|deploy)$/.test(req.url)) return json({});
-    if (req.url === '/v1/conversations') return json({ id: 'talk-' + (f.talks = (f.talks || 0) + 1) });
+    if (req.url === '/v1/conversations') return (f.labels ||= []).push(req.headers['x-panja-origin']), json({ id: 'talk-' + (f.talks = (f.talks || 0) + 1) });
     if (req.url === '/v1/responses' || req.url.endsWith('/tool-results')) {
       (f.asked ||= []).push(b);
       const o = f.agent(b.message?.parts[0].text ?? b.results, b), send = x => res.write(`data: ${JSON.stringify(x)}\n\n`);
       res.writeHead(200, { 'content-type': 'text/event-stream' });
-      for (const w of (o.say || '').split(/(?<= )/)) if (w) send({ type: 'text-delta', delta: w });
+      for (const w of (o.say || '').split(/(?<= )/)) if (w) send({ type: 'text-delta', id: 't1', delta: w });
+      if (o.after) send({ type: 'text-delta', id: 't2', delta: o.after });
       if (o.calls) send({ type: 'data-function-call-request', data: { requestId: 'r' + f.asked.length, calls: o.calls.map(([name, args], i) => ({ toolCallId: 't' + i, name, arguments: args })) } });
       return res.end('data: [DONE]\n\n');
     }

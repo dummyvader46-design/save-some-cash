@@ -21,8 +21,49 @@ export function compare(shops, online, bestId) {
   return { rows, lo: all.length ? lo : null, hi: all.length ? hi : null, online: online || null, at };
 }
 
+// "Before you pay": what to check at the counter, for the shop with the best price. Kept, so a refresh of the page's data doesn't lose it
+const checked = new Map();
+function beforeYouPay(shop, product, key) {
+  const box = el('div', 'pay'), list = el('ul'), ask = Object.assign(el('button', 'soft'), { type: 'button' }), pick = el('select');
+  const done = checked.get(key) || { lang: 'en-IN', lines: [], text: '' };
+  checked.set(key, done);
+  const draw = () => {
+    ask.textContent = done.busy ? 'Writing your list…' : done.lines.length ? 'Write it again' : 'What to check before you pay';
+    ask.disabled = pick.disabled = !!done.busy;
+    list.replaceChildren(...done.lines.map(l => el('li', '', l)));
+    list.hidden = !done.lines.length;
+    list.lang = done.wrote || '';
+    say.textContent = done.text;
+  };
+  const say = Object.assign(el('small'), { role: 'status' });
+  for (const [code, name] of [['en-IN', 'English'], ['hi-IN', 'हिन्दी'], ['ta-IN', 'தமிழ்'], ['te-IN', 'తెలుగు'], ['kn-IN', 'ಕನ್ನಡ'], ['ml-IN', 'മലയാളം'], ['mr-IN', 'मराठी'], ['bn-IN', 'বাংলা'], ['gu-IN', 'ગુજરાતી'], ['pa-IN', 'ਪੰਜਾਬੀ'], ['od-IN', 'ଓଡ଼ିଆ']]) pick.append(new Option(name, code));
+  pick.setAttribute('aria-label', 'Language of the list');
+  pick.value = done.lang;
+  pick.onchange = () => { done.lang = pick.value; };
+  ask.onclick = async () => {
+    Object.assign(done, { busy: true, text: '' });
+    draw();
+    try {
+      const { in_stock, gst_bill, warranty, note } = shop.result;
+      const r = await fetch('/api/checklist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ product, shop: shop.name, price: shop.result.final_price, in_stock, gst_bill, warranty, note, lang: done.lang }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      Object.assign(done, { lines: j.lines, wrote: done.lang });
+    } catch (e) { done.text = e.message || 'The list could not be written. Try again.'; }
+    done.busy = false;
+    draw();
+    // the table may have been redrawn while we waited
+    if (!box.isConnected) document.querySelector('.cmp .pay')?.replaceWith(beforeYouPay(shop, product, key));
+  };
+  const row = el('div', 'pay-row');
+  row.append(ask, pick);
+  box.append(el('h3', '', 'Buying from ' + shop.name + '?'), row, say, list);
+  draw();
+  return box;
+}
+
 const opened = new Set(); // conversations left open, so a refresh of the page's data doesn't shut them
-export function comparison(shops, { online, bestId, key }) {
+export function comparison(shops, { online, bestId, key, product }) {
   const t = compare(shops, online, bestId);
   const box = el('div', 'cmp');
   const priced = t.rows.filter(x => x.last).length;
@@ -76,5 +117,7 @@ export function comparison(shops, { online, bestId, key }) {
     legend.append(el('i', 'first'), 'first price', el('i', 'last'), 'final price', ...(t.online ? [el('i', 'online'), 'online price'] : []));
     box.append(legend);
   }
+  const best = shops.find(s => s.id === bestId && s.result?.final_price > 0);
+  if (best && product) box.append(beforeYouPay(best, product, key + best.id));
   return box;
 }

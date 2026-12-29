@@ -19,8 +19,14 @@
 <main class="film">
   <h1>You save money. <em>Your street stays alive.</em></h1>
   <video controls playsinline preload="metadata" poster="/demo.jpg?v=2" src="/demo.mp4?v=4" aria-label="A two-minute film. A street of small shops goes dark as shopping moves online. Then the AI finds three shops, phones them and bargains, the best price comes in ₹4,900 under the online one, and the whole street lights up again"></video>
-  <p class="small">The screens are the real app. The shops, their voices and the prices are examples.</p>
+  <div class="langs" role="group" aria-label="Language of the film">
+    <button type="button" data-film="/demo.mp4?v=4" aria-pressed="true">Hinglish</button>
+    <button type="button" data-film="/demo-ta.mp4?v=1" lang="ta" aria-pressed="false">தமிழ்</button>
+    <button type="button" data-film="/demo-kn.mp4?v=1" lang="kn" aria-pressed="false">ಕನ್ನಡ</button>
+  </div>
+  <p class="small">Tamil and Kannada were dubbed with Sarvam’s Content Studio. The screens are the real app. The shops, their voices and the prices are examples.</p>
   <div class="go"><a class="big" href="/">Try it yourself</a><a href="/agents">Give it to your AI agent</a></div>
 </main>
+<script type="module" src="/demo.js"></script>
 </body>
 </html>

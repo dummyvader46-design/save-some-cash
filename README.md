@@ -6,7 +6,7 @@
 
 [![A shop's shutter rolls up on a dark street. The light spreads from shop to shop until the open ones form a rupee sign](docs/street.webp)](https://save-some-cash.13-207-128-220.sslip.io/demo)
 
-*From our two-minute film. Press the picture to watch it with sound.*
+*From our two-minute film, in Hinglish, Tamil or Kannada. Press the picture to watch it with sound.*
 
 ---
 
@@ -44,7 +44,7 @@ At the end, the prices sit side by side.
 
 *The shops and prices on this page and in the film are examples. When online turns out cheaper, it tells you that too.*
 
-Every word of every call is one click away, so you can check what was promised. You can have the offer translated, or send it home on WhatsApp as a message or a voice note. If you already have a bill or a quote, it will read out the price, GST and warranty for you. Whether to buy is still up to you. It never orders and never pays.
+Every word of every call is one click away, so you can check what was promised. You can have the offer translated, or send it home on WhatsApp as a message or a voice note. If you already have a bill or a quote, it will read out the price, GST and warranty for you. Before you set out, it can write you a short checklist for that shop in your language: the price you agreed, the bill to ask for, the seal to look at. Whether to buy is still up to you. It never orders and never pays.
 
 ## Try it in two minutes
 
@@ -130,6 +130,7 @@ give a bill and warranty. Never tell me a price that isn't in the results.
 | `call_shops` | Phones up to three shops you pick, and bargains. | **Yes, real shops** |
 | `get_search` | How the calls are going, every price, and the best one. Can wait for up to 25 seconds. | No |
 | `get_conversation` | Every word of one call. | No |
+| `before_you_pay` | What to check at the counter, for a shop that gave a price. | No |
 | `list_calls` | Past calls, for our team only. Needs a code. | No |
 
 The tools tell your agent that `call_shops` disturbs real people, and that it should show you the shops and get your yes first. Keep your assistant's own "ask before using a tool" setting on for that one.
@@ -236,6 +237,9 @@ Two things are never left to a model. Code decides each offer. And if a reply qu
 | Document AI | Reads the price, GST and warranty from a bill or quote. | [document.js](server/document.js) |
 | Mayura | Translates a shop's offer into your language. | [index.js](server/index.js) |
 | Bulbul v3 | Reads the offer aloud, for a voice note on WhatsApp. | [index.js](server/index.js) |
+| Cowork | Home of "Before you pay", the agent that writes your checklist for the counter. | [checklist.js](server/checklist.js) |
+| **Telling the story** | | |
+| Content Studio (Dubbing) | Dubbed our film into Tamil and Kannada. | [dub-film.js](scripts/dub-film.js) |
 
 ## Fair to the shopkeeper
 

@@ -173,3 +173,5 @@
   .wave i{transform:scaleY(.6)}.drop span:nth-child(3){opacity:1}
   .r1{top:80px}.r2{top:140px}.r3{top:20px;background:var(--green);color:#fff}
 }
+
+.tell-live{margin-top:10px;border:0;background:none;padding:4px 2px;color:var(--green);font:700 15px 'DM Sans',Arial,sans-serif;text-decoration:underline;text-underline-offset:3px;text-align:left}

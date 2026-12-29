@@ -13,6 +13,8 @@ import { createHunt, getHunt, busyHunts, view, callShops, callsShut, practise, p
 import { wake } from './voice/tts.js';
 import { agentTools, mcp, openapi } from './agents.js';
 import { chatDesk, chatReady } from './chat.js';
+import { checklist, facts } from './checklist.js';
+import { voiceDesk, deskReady } from './voicedesk.js';
 import { remember } from './ideas.js';
 import { whoRan } from './github.js';
 import { serveTape } from './recording.js';
@@ -92,7 +94,7 @@ const caller = code => {
 };
 
 const routes = {
-  'GET /api/status': () => ({ voice: voiceReady(), phone: phoneReady(), test: !!config.testPhone, shut: callsShut(), chat: chatReady(), speaks: voiceReady(), languages: Object.entries(LANGS).map(([code, l]) => ({ code, name: l.name })) }),
+  'GET /api/status': () => ({ voice: voiceReady(), phone: phoneReady(), test: !!config.testPhone, shut: callsShut(), chat: chatReady(), speaks: voiceReady(), desk: deskReady(), languages: Object.entries(LANGS).map(([code, l]) => ({ code, name: l.name })) }),
   'GET /api/places': async req => {
     limit(req, 'places', 400);
     return (await suggest(new URL(req.url, 'http://x').searchParams.get('q'))).map(withLangs);
@@ -130,6 +132,14 @@ const routes = {
     const data = await response.json();
     if (!data.audios?.[0]) throw new Error('No audio returned.');
     return { audio: data.audios[0], ms: Date.now() - start };
+  },
+  // what to check at the counter before paying, for the shop they picked
+  'POST /api/checklist': async req => {
+    limit(req, 'checklist', 10);
+    const b = await body(req);
+    facts(b); // a bad request costs nobody a turn
+    ceiling(req, 'checklist', config.dailyChecklists);
+    return checklist(b);
   },
   'POST /api/identify': async req => {
     limit(req, 'identify', 5);
@@ -311,7 +321,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-let live = 0, watching = 0;
+let live = 0, watching = 0, desks = 0;
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://x');
@@ -324,6 +334,23 @@ server.on('upgrade', (req, socket, head) => {
   if (url.pathname === '/phone/audio') return !goodKey(url.searchParams.get('key')) ? refuse('403 Forbidden') : go(ws => attach(ws, pickedUp));
   const vb = url.pathname.match(/^\/phone\/vobiz\/([\w-]{12})$/);
   if (vb) return !goodKey(url.searchParams.get('key')) || !expected(vb[1]) ? refuse('403 Forbidden') : go(ws => attach(ws, pickedUp, vobizSound(vb[1])));
+  if (url.pathname === '/desk') {
+    let same = false;
+    try { same = new URL(req.headers.origin).host === req.headers.host; } catch {}
+    if (!same || !deskReady()) return refuse('403 Forbidden');
+    if (desks >= 2) return refuse('503 Busy');
+    const minute = () => ceiling(req, 'voicedesk', config.dailyVoiceMinutes);
+    try {
+      limit(req, 'desk', 6, 864e5), minute();
+    } catch {
+      return refuse('429 Too Many Requests');
+    }
+    return go(ws => {
+      desks++;
+      ws.on('close', () => desks--);
+      voiceDesk(ws, { minute });
+    });
+  }
   if (url.pathname === '/practice') {
     const h = getHunt(url.searchParams.get('hunt') || '');
     let from;

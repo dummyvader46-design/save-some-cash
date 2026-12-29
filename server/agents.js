@@ -1,4 +1,4 @@
-// The same product for other people's AI agents: five tools, served over MCP (/mcp) and as plain JSON (/api/v1/<tool>).
+// The same product for other people's AI agents: six tools, served over MCP (/mcp) and as plain JSON (/api/v1/<tool>).
 // Searching and ringing shops are open, within the site's daily limits. Looking back over past calls is for the team, with a code sent as
 // "Authorization: Bearer <code>".
 import { config, friendly, phoneReady } from './config.js';
@@ -6,6 +6,7 @@ import { lookUpProduct } from './product.js';
 import { LANGS } from './languages.js';
 import { createHunt, getHunt, view, pastCalls } from './hunt.js';
 import { linkTo } from './recording.js';
+import { checklist, facts } from './checklist.js';
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const str = (description, extra) => ({ type: 'string', description, ...extra });
@@ -46,6 +47,12 @@ export const TOOLS = [
     description: 'Every word of the call with one shop, in Roman letters. "shop" is the shopkeeper, "us" is our caller, "auto" is a recording or phone menu. "at" is seconds into the call. For the team, "recording" is a link to the sound of a test call.',
     inputSchema: { type: 'object', required: ['search_id', 'shop_id'], properties: { search_id, shop_id: str('The shop_id from the search') } },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'before_you_pay', title: 'What to check at the counter',
+    description: 'A short checklist for buying from one shop that has given a price: the final price, the bill, the warranty and what to look at on this kind of product, based on what the shop said on the call.',
+    inputSchema: { type: 'object', required: ['search_id', 'shop_id'], properties: { search_id, shop_id: str('A shop that gave a price'), language: str('Language of the checklist. Default: English', { enum: names }) } },
+    annotations: { readOnlyHint: true, openWorldHint: true },
   },
   {
     name: 'list_calls', title: 'Look back over past calls',
@@ -113,6 +120,16 @@ export function agentTools({ limit, ceiling, cleanProduct, caller, ringFor }) {
       const s = search(a.search_id).shops.find(s => s.id === a.shop_id);
       if (!s) throw fail('No such shop in this search.', 404);
       return { shop: s.name, status: s.state, seconds: s.seconds, lines: s.lines, result: s.result, ...(key(req) && { reply_ms: s.latency, ended: s.ended, recording: linkTo(a.search_id, s.id, site(req)) }) };
+    },
+    async before_you_pay(a, req) {
+      limit(req, 'checklist', 10);
+      const h = search(a.search_id), s = h.shops.find(s => s.id === a.shop_id);
+      if (!s) throw fail('No such shop in this search.', 404);
+      const { final_price, in_stock, gst_bill, warranty, note } = s.result || {};
+      const about = { product: h.product.name, shop: s.name, price: final_price, in_stock, gst_bill, warranty, note, lang: Object.keys(LANGS).find(k => LANGS[k].name.toLowerCase() === String(a.language || '').toLowerCase()) };
+      facts(about);
+      ceiling(req, 'checklist', config.dailyChecklists);
+      return { shop: s.name, price: final_price, checks: (await checklist(about)).lines };
     },
     async list_calls(a, req) {
       limit(req, 'look', 600);

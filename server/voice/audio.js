@@ -24,7 +24,7 @@ const toA = v => {
   for (let m = 0x4000; !(v & m) && e > 0; m >>= 1) e--;
   return (sign | (e << 4) | ((v >> (e ? e + 3 : 4)) & 15)) ^ 0x55;
 };
-const toMu = v => {
+export const toMu = v => {
   const sign = v < 0 ? 0x80 : 0;
   v = Math.min(32635, Math.abs(v)) + 0x84;
   let e = 7;

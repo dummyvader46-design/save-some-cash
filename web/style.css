@@ -394,3 +394,13 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 .market .hero h1 .headline-accent{color:#075e40;background:#e0f0dc}
 .market .hero h1 .headline-home{color:#705011;background:#fff0bc}
 @media(max-width:700px){.market .hero h1{font-size:clamp(38px,9vw,56px)}}
+
+.cmp .pay{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.cmp .pay-row{display:flex;flex-wrap:wrap;gap:8px}
+.cmp .pay button{border:0;border-radius:12px;background:var(--green);color:#fff;font:inherit;font-weight:700;padding:11px 16px;cursor:pointer}
+.cmp .pay button:disabled{opacity:.6;cursor:default}
+.cmp .pay select{width:auto;border:1px solid var(--line);border-radius:12px;background:#fff;color:inherit;font:inherit;padding:10px 12px}
+.cmp .pay ul{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.cmp .pay li{position:relative;padding:0 0 0 30px;line-height:1.45}
+.cmp .pay li:before{content:"";position:absolute;left:0;top:3px;width:17px;height:17px;border:2px solid var(--green);border-radius:5px}
+.cmp .pay h3{margin:0 0 10px;font-size:18px}

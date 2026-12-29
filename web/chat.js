@@ -1,4 +1,5 @@
 // The helper: type or talk instead of filling in the form. It drives the same page: the shops, the calls and the comparison appear behind it.
+import { talkLive } from './desk.js';
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
 const TRY = ['I need a mixer grinder in Jayanagar', 'Mujhe iPhone 17 chahiye', 'What’s good for cooking rice?'];
@@ -6,7 +7,7 @@ const canRecord = !!(window.MediaRecorder && navigator.mediaDevices?.getUserMedi
 
 // page: { status(), found({hunt, input, area}), ring(ids), practise(ids) }
 export function startChat(page) {
-  let chat = '', busy = false, listening = null, player = null, spoken = false, told = '', offered = '', wrapUp = '';
+  let chat = '', busy = false, listening = null, player = null, spoken = false, told = '', offered = '', wrapUp = '', live = null;
   const mode = (m, text) => { $('chat').dataset.mode = m; $('chatState').textContent = text || 'Type or talk, in any of 11 languages'; };
   const add = node => { $('chatLines').append(node); $('chatLines').scrollTop = 1e9; return node; };
   const note = text => add(el('p', 'note', text));
@@ -33,6 +34,7 @@ export function startChat(page) {
   }
   function close() {
     listening?.cancel();
+    live?.drop();
     hush();
     spoken = false;
     tuck();
@@ -50,11 +52,11 @@ export function startChat(page) {
   }
 
   // one thing said, and everything that comes of it
-  async function send(text, { lang = '', over = false } = {}) {
+  async function send(text, { lang = '', over = false, shown = false } = {}) {
     if (busy || (!over && !text.trim())) return;
     hush();
     document.querySelector('#chatLines .tries')?.remove();
-    if (!over) add(el('p', 'me-said', text));
+    if (!over && !shown) add(el('p', 'me-said', text));
     lock(true);
     mode('thinking', 'Thinking…');
     let bubble = add(el('p', 'bot wait')), saidAnything = false, offer = null;
@@ -120,6 +122,32 @@ export function startChat(page) {
       if (thenListen && spoken && !busy && !$('chat').hidden) listen();
     } catch { player = null; mode(''); }
   }
+  // a live talk with the voice agent. What was said then goes to the helper, which finds the shops
+  async function goLive() {
+    if (busy || listening || live) return;
+    open(false);
+    hush();
+    document.querySelector('#chatLines .tries')?.remove();
+    let dropped = false, call = null;
+    live = { stop: () => call?.stop(), drop: () => { dropped = true; call?.stop(); } };
+    lock(true);
+    $('chatMic').disabled = false;
+    $('chatMic').setAttribute('aria-pressed', 'true');
+    mode('thinking', 'Connecting…');
+    const finish = r => {
+      live = null;
+      $('chatMic').setAttribute('aria-pressed', 'false');
+      lock(false);
+      mode('');
+      if (dropped || !r) return;
+      if (!r.heard) return note(r.why === 'off' ? 'I can’t talk right now. Type it, or tap the microphone.' : 'I didn’t catch anything. Try again, or type it.');
+      send(r.heard + (r.understood ? ` (Our voice assistant’s last words were: “${r.understood}”)` : ''), { shown: true });
+    };
+    try {
+      call = await talkLive({ state: t => mode('listening', t), line: (who, text) => add(el('p', who === 'them' ? 'me-said' : 'bot', text)), over: finish });
+      if (dropped) call.stop();
+    } catch (e) { finish(null); note(e.message); }
+  }
   async function listen() {
     if (busy || listening) return;
     hush();
@@ -176,7 +204,8 @@ export function startChat(page) {
   $('chatOpen').onclick = $('tellType').onclick = () => open();
   $('tellSpeak').onclick = () => { open(false); listen(); };
   $('chatClose').onclick = close;
-  $('chatMic').onclick = () => (listening ? listening.stop() : listen());
+  $('tellLive').onclick = goLive;
+  $('chatMic').onclick = () => (live ? live.stop() : listening ? listening.stop() : listen());
   $('chatForm').onsubmit = e => {
     e.preventDefault();
     const text = $('chatText').value.trim();
@@ -193,6 +222,7 @@ export function startChat(page) {
       document.querySelector('.tell').hidden = document.querySelector('.orline').hidden = !on;
       if ($('chat').hidden) $('chatOpen').hidden = !on;
       $('tellSpeak').hidden = $('chatMic').hidden = !canRecord;
+      $('tellLive').hidden = !(on && page.status().desk && canRecord && window.AudioWorkletNode);
     },
     // the calls it offered are over: it says how they went, once
     callsOver(id) {
