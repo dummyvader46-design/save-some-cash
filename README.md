@@ -22,7 +22,7 @@ We built this for both of you.
 
 ## What happens when you ask
 
-You tell it what you want the way you would tell a friend: "an iPhone 16, somewhere near Koramangala". Say it in any of 11 languages, type it, paste an Amazon or Flipkart link, or send a photo. If all you know is that you need "something to cook rice", it will suggest what to look for.
+You tell it what you want the way you would tell a friend: "an iPhone 16, somewhere near Koramangala". Have a live chat about it, say it in any of 11 languages, type it, paste an Amazon or Flipkart link, or send a photo. If all you know is that you need "something to cook rice", it will suggest what to look for.
 
 It finds nearby shops with a phone number and puts the ones most likely to have it at the top. You choose up to three. Nobody is called until you say so.
 
@@ -229,6 +229,7 @@ Two things are never left to a model. Code decides each offer. And if a reply qu
 | Sarvam 105B | Turns the finished conversation into price, stock, bill and warranty. | [hunt.js](server/hunt.js) |
 | **On the buyer's side** | | |
 | Managed Agents (Sarvam 105B) | Runs the shopping helper you can type or talk to. It can offer to call shops, never start a call. | [chat.js](server/chat.js) |
+| Voice Agents | Has a live chat with you to learn what you want and where, then passes your words to the helper. | [voicedesk.js](server/voicedesk.js), [desk.js](web/desk.js) |
 | Saaras v4, for clips | Hears what you say to the helper, and in which language. | [chat.js](server/chat.js) |
 | Language identification | Sees that "mujhe mixer chahiye" is Hindi in English letters, so the helper answers the same way. | [chat.js](server/chat.js) |
 | EmbeddingGemma 2 | Knows what to suggest for "something to cook rice". | [ideas.js](server/ideas.js) |

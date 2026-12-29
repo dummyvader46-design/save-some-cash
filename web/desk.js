@@ -1,14 +1,14 @@
 // The talk button: a live conversation with our Sarvam Voice Agent. It only finds out what you want and where; the helper does the rest.
 export const decodeMu = b => { const u = ~b & 255, t = (((u & 15) << 3) + 132) << ((u & 112) >> 4); return (u & 128 ? 132 - t : t - 132) / 32768; };
 
-// on: { state(text), line(who, text), over({ why, heard, understood }) }. Gives back { stop() }
+// on: { state(text), line(who, text), over({ why, heard }) }. Gives back { stop() }
 export async function talkLive(on) {
   let mic;
   try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
   catch { throw new Error('I need your microphone for that. Allow it in the browser, or type instead.'); }
   const ctx = new AudioContext(), playing = new Set();
   const quiet = () => { playing.forEach(s => s.stop()); playing.clear(); at = 0; };
-  let at = 0, over = false, last = { why: 'off', heard: '', understood: '' };
+  let at = 0, over = false, last = { why: 'off', heard: '' };
   try { await ctx.audioWorklet.addModule('/mic.js'); }
   catch (e) { mic.getTracks().forEach(t => t.stop()); ctx.close(); throw e; }
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/desk`);

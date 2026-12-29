@@ -141,7 +141,7 @@ export function startChat(page) {
       mode('');
       if (dropped || !r) return;
       if (!r.heard) return note(r.why === 'off' ? 'I can’t talk right now. Type it, or tap the microphone.' : 'I didn’t catch anything. Try again, or type it.');
-      send(r.heard + (r.understood ? ` (Our voice assistant’s last words were: “${r.understood}”)` : ''), { shown: true });
+      send(r.heard, { shown: true }); // only their own words, so the helper can tell when it is repeating them
     };
     try {
       call = await talkLive({ state: t => mode('listening', t), line: (who, text) => add(el('p', who === 'them' ? 'me-said' : 'bot', text)), over: finish });
