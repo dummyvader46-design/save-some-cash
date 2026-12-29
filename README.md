@@ -1,22 +1,243 @@
 # Save Some Cash
 
-Give it a product and your area. Save Some Cash finds nearby shops, talks to them in their own language, bargains, and shows you the best price beside the online one. **Sarvam hears, thinks and speaks at every step.**
+**An AI that phones the shops near you and bargains, so you don't have to.**
 
-[Open Save Some Cash](https://save-some-cash.13-207-128-220.sslip.io/). Enter a product name or an Amazon or Flipkart link. Choose **Test as shopkeeper**. Allow microphone access and say hello for voice practice, or type a price when voice is offline. You can answer as Sharma Stores without ringing a shop. Try quoting a price, refusing a discount and offering a different size.
+Tell it what you want and where you are. It finds local shops, rings them, talks to the shopkeeper in their own language, pushes the price down, and puts every offer next to the online price. You use it on a website, by voice, from code, or by giving it to your own AI agent.
 
-### Try it in 60 seconds
+### [Try it live](https://save-some-cash.13-207-128-220.sslip.io/) · [Watch the demo](https://save-some-cash.13-207-128-220.sslip.io/demo) · [Give it to your AI agent](https://save-some-cash.13-207-128-220.sslip.io/agents)
 
-Press **Just tell us what you want** and type something like “I need a mixer grinder in Jayanagar”, or press the yellow microphone and say it in any of 11 languages. The helper finds the shops and shows a **Call these shops** button. Nobody is phoned until you press it. Shops take calls between 10 am and 8 pm IST. When the calls are over, it tells you the best price and the page compares every shop side by side.
+[![A tag for the online price hangs beside a lower tag from a local shop. The gap between them is a block of amber glass marked ₹4,900](docs/price-gap.jpg)](https://save-some-cash.13-207-128-220.sslip.io/demo)
 
-Prefer a form? Choose **Try an example**, then **Find my shop**. **Read a bill or quote** reads a document. To try it without calling anyone, choose **Test as shopkeeper**, say hello and give a price. No code is needed.
+*Press the picture to watch the one-minute demo.*
 
-![Save Some Cash search form with product, location, purchase details and price limits](docs/dashboard.png)
+*Shops, prices and conversations in the pictures on this page are examples.*
 
-The homepage shows an example call and the four steps as animations. Shops and prices in them are made up and labelled as examples. Size, budget, call language and distance are under **Size, budget, language and distance**.
+**On this page:** [Why it exists](#why-it-exists) · [What it does for you](#what-it-does-for-you) · [Five ways to use it](#five-ways-to-use-it) · [Give it to Claude, Muse or your own agent](#2-give-it-to-your-ai-agent-mcp) · [API](#4-plain-api-from-any-code) · [What makes it different](#what-makes-it-different) · [Sarvam inside](#sarvam-is-the-whole-call) · [Run it yourself](#run-locally) · [Limits](#limits-and-good-calling)
 
-Open the homepage with `#sparx` at the end of the address to load the SPARX flip-flop example. The form stays editable. Opening the link does not start a search or a call.
+## Why it exists
 
-Choose **Review call evidence** in a shop result to see measured speech response times and service events when available. An earlier quote is labelled when it wins over a later price. Typed practice identifies the entered quote. Expand **Activity** to see events received in this tab. Timings are measured at the service request or first response. Completed quotes show the extraction model when available. The transcript lets you check the terms.
+**The best price is often one you can't see.** An online price sits on a page, so everyone compares it. A shop's price is different. It depends on who asks, how they ask and what the shop wants to clear this week. There may be old stock, a festival offer, or a little room for someone ready to buy today. None of that is on a website. You find out only if you ring up and ask.
+
+**Hardly anyone rings up.** You would have to look up five numbers, make five calls, ask the same thing five times, haggle in a language you may not speak well, and write it all down. So people press *Buy now*, and the shop two streets away never hears that a customer was looking.
+
+Save Some Cash takes that last bit of trouble away.
+
+### An example
+
+You want an iPhone 16. Online it is ₹69,900.
+
+| Shop | First price | After bargaining | Against online |
+| --- | --- | --- | --- |
+| **City Home** | ₹68,000 | **₹65,000** | **₹4,900 less** |
+| Gupta Stores | ₹68,900 | ₹66,000 | ₹3,900 less |
+| Sharma Electronics | ₹68,500 | ₹67,000 | ₹2,900 less |
+
+You sent one message. You didn't make a single call, and you can collect it today from a shop nearby, with a bill. *These shops and figures are made up to show how it works. Real savings depend on the product, the shop and the day, and sometimes online is cheaper. It tells you that too.*
+
+### Good for you, good for the shop
+
+- **You** see prices you would never have found, without an awkward call.
+- **The shop** gets a real enquiry from someone nearby who is ready to buy. It pays nothing, lists nothing and installs nothing. It just answers the phone, as it always has.
+- **The neighbourhood** keeps more of the money. A shop can lose a sale just because asking it takes effort, even when its price is good. Take away the effort and it is back in the running.
+
+## What it does for you
+
+- **Finds the shops.** Real nearby shops with phone numbers, ranked by how likely they are to sell what you want.
+- **Rings them and bargains.** Pick up to three shops and it rings them one after another. It asks if the item is in stock, gets a price, asks for a better one, and uses one shop's real offer to get a better one from the next.
+- **Speaks their language.** Hindi, English, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu, in everyday words, not textbook ones. If the shopkeeper switches language, so does the AI.
+- **Checks what matters.** The right model and size, GST bill, warranty, delivery.
+- **Shows its work.** First price, final price, how far it came down, and every word of each call.
+- **Never buys, never pays, never makes up a price.** You decide.
+
+| It finds the shops and asks before calling | You read each call as it happens |
+| --- | --- |
+| ![The shopping helper has found three shops and shows a button, Call these 3 shops](docs/helper.jpg) | ![A call in Hindi, line by line, beside the list of shops being called](docs/call.jpg) |
+
+![Price comparison table: three shops with first price, final price, amount bargained off, bill and warranty](docs/comparison.jpg)
+
+## Five ways to use it
+
+| | Way | Best for | What you need |
+| --- | --- | --- | --- |
+| 1 | [Website: talk, type or fill in the form](#1-on-the-website) | Anyone | A browser |
+| 2 | [Your own AI agent, over MCP](#2-give-it-to-your-ai-agent-mcp) | Claude, Muse, Cursor and other assistants | One web address |
+| 3 | [An agent that shops while you do something else](#3-hand-over-the-whole-job) | Hands-off buying research | The same address |
+| 4 | [Plain API](#4-plain-api-from-any-code) | Apps, scripts, bots | `curl` or any language |
+| 5 | [Play the shopkeeper](#5-play-the-shopkeeper) | Trying it without ringing anyone | A microphone, or just type |
+
+No sign-up and no key for any of them.
+
+### 1. On the website
+
+Open **[Save Some Cash](https://save-some-cash.13-207-128-220.sslip.io/)**.
+
+1. Press **Just tell us what you want** and type *"I need a mixer grinder in Jayanagar"*. Or press the yellow microphone and say it in any of the 11 languages.
+2. The helper finds the shops and shows a **Call these shops** button. **Nobody is phoned until you press it.**
+3. Watch each call as it happens, word by word.
+4. Get the best price, and a table with every shop side by side.
+
+Shops are called between 10 am and 8 pm IST.
+
+**Not sure what to buy?** Ask it *"What's good for cooking rice?"* and it suggests products.
+
+**Prefer a form?** Fill in the product and area below the helper. You can also:
+
+- paste an Amazon or Flipkart link, and it uses that price to bargain against
+- upload a photo of the product
+- set a target price, and it stops as soon as a shop agrees to it
+- add what matters: size, colour, budget, "ask if they can deliver today"
+- read a bill or quote, to pull out price, GST and warranty
+- share the result on WhatsApp, translated or as a voice note
+
+### 2. Give it to your AI agent (MCP)
+
+**Save Some Cash is headless.** The website is only one way in. Everything it does is also a set of tools that any AI agent can use, so the assistant you already talk to gets a new power: **it can pick up the phone and bargain for you.**
+
+The address:
+
+```text
+https://save-some-cash.13-207-128-220.sslip.io/mcp
+```
+
+It speaks MCP over HTTP, the standard way to give an AI assistant new tools. No login or key is needed.
+
+**Claude Code.** Run this once:
+
+```sh
+claude mcp add --transport http save-some-cash https://save-some-cash.13-207-128-220.sslip.io/mcp
+```
+
+**Claude (web or desktop app).** Open the settings, find **Connectors**, add a custom connector and paste the address. Leave the login fields empty.
+
+**Muse and other chat assistants.** Paste this into the chat:
+
+```text
+Build me a custom connector for this MCP server: https://save-some-cash.13-207-128-220.sslip.io/mcp
+It uses HTTP. Finding shops needs no login.
+```
+
+**Cursor and other apps with a settings file.** Add this:
+
+```json
+{
+  "mcpServers": {
+    "save-some-cash": {
+      "type": "http",
+      "url": "https://save-some-cash.13-207-128-220.sslip.io/mcp"
+    }
+  }
+}
+```
+
+**Your own agent.** Point any MCP client library at the address, or use the [API](#4-plain-api-from-any-code).
+
+Menus differ between apps and change over time. If yours takes a "remote" or "HTTP" MCP server, this address is all it needs.
+
+**Then just ask:**
+
+> Find me an iPhone 16 near Koramangala and see who'll go below the online price.
+
+> Here's an Amazon link for a mixer. Check shops within 5 km of 560041. Tell me which ones you'd call before you call them.
+
+> Read me what the second shop said. Did they agree to give a bill?
+
+**The tools it gets:**
+
+| Tool | What it does | Rings anyone? |
+| --- | --- | --- |
+| `find_shops` | Takes a product or link and an area. Returns nearby shops. | No |
+| `call_shops` | Phones up to three shops you pick, and bargains. | **Yes, real shops** |
+| `get_search` | How the calls are going, every price, and the best one. Can wait for up to 25 seconds. | No |
+| `get_conversation` | Every word of one call. | No |
+| `list_calls` | Past calls, for our team only. Needs a code. | No |
+
+The tools tell your agent that `call_shops` disturbs real people and that it should show you the shops and get your yes first. Keep your assistant's own "ask before using a tool" setting on for that one.
+
+### 3. Hand over the whole job
+
+Because these are ordinary tools, your agent can mix them with everything else it can do. Some ideas:
+
+- **Moving house.** *"Here's my list: a fridge, a washing machine and a gas stove. Find the best local price for each near HSR Layout. Show me the shops before you call."*
+- **Before you press Buy now.** *"I'm about to order this. Check if any shop nearby will beat it."*
+- **For your parents.** *"Amma needs a pressure cooker in Madurai. Call in Tamil, and find one she can collect today."*
+- **With your calendar.** *"Get me the best price, then put the pick-up in my calendar for Saturday."* Your assistant needs its own calendar tool for this.
+
+A good instruction to give an agent once:
+
+```text
+When I want to buy something in India, use save-some-cash before I pay online.
+Find the shops first and show me the list. Ring them only after I say yes.
+Then tell me the best price, how much less it is than online, and whether they
+give a bill and warranty. Never tell me a price that isn't in the results.
+```
+
+### 4. Plain API, from any code
+
+Every tool is also a web address that takes and returns JSON: `POST /api/v1/<tool>`. The full description is in [openapi.json](https://save-some-cash.13-207-128-220.sslip.io/openapi.json).
+
+**Find shops.** This rings nobody.
+
+```sh
+curl https://save-some-cash.13-207-128-220.sslip.io/api/v1/find_shops \
+  -H 'content-type: application/json' \
+  -d '{"product": "iPhone 16 128 GB", "area": "Koramangala, Bengaluru", "online_price": 69900}'
+```
+
+You get a `search_id` and a list of shops, each with a `shop_id`, name, distance, rating and phone number. Optional: `radius_km` (1 to 15) and `language`.
+
+**Call the ones you like.** This rings real shops, so ask the person first.
+
+```sh
+curl https://save-some-cash.13-207-128-220.sslip.io/api/v1/call_shops \
+  -H 'content-type: application/json' \
+  -d '{"search_id": "SEARCH_ID", "shop_ids": ["SHOP_1", "SHOP_2"]}'
+```
+
+It answers at once, while the calls carry on.
+
+**Check how it went.** Repeat while `state` is `calling`.
+
+```sh
+curl https://save-some-cash.13-207-128-220.sslip.io/api/v1/get_search \
+  -H 'content-type: application/json' \
+  -d '{"search_id": "SEARCH_ID", "wait_seconds": 25}'
+```
+
+When it is done, `best` holds the winner (example figures):
+
+```json
+{
+  "state": "finished",
+  "online_price": 69900,
+  "best": { "shop": "City Home", "price": 65000, "saved_vs_online": 4900, "bargained_off": 3000 }
+}
+```
+
+**Read a call** with `get_conversation`, sending `search_id` and `shop_id`.
+
+### 5. Play the shopkeeper
+
+Want to see it haggle without ringing anyone? On the website, enter a product and choose **Test as shopkeeper**. Say hello, name a price, refuse a discount, offer a different size, and see how it copes. No microphone? Type your price instead.
+
+Opening the site with `#sparx` at the end of the address fills in a ready example. It doesn't start a search or a call.
+
+## What makes it different
+
+Price comparison sites compare prices that are already published. Save Some Cash gets the ones that aren't.
+
+| | Price comparison site | Ringing round yourself | Save Some Cash |
+| --- | --- | --- | --- |
+| Finds prices that aren't online | No | Yes | **Yes** |
+| Bargains | No | If you're up for it | **Yes** |
+| Speaks the shopkeeper's language | No | If you do | **11 languages** |
+| Your effort | Low | High | **One message** |
+| Shop has to sign up | Often | No | **No** |
+| Your AI agent can use it | Rarely | No | **Yes, MCP and API** |
+| You can check what was said | No | From memory | **Every word** |
+
+- **It works with the shops there are.** The shop needs a phone and nothing else.
+- **It acts, not just answers.** Most assistants can tell you *about* prices. This one goes and gets you a better one.
+- **It plays fair.** It says it is an AI when asked. It only mentions a rival price that a shop really gave. If a shop asks not to be called, it isn't called again.
 
 ## Sarvam is the whole call
 
@@ -67,11 +288,9 @@ flowchart LR
 
 A buyer can simply say what they want (Managed Agents, Saaras, language identification, EmbeddingGemma) or speak a note (Dictate), snap a product (Token Factory), have shops bargained with in their own language (Saaras, Prism, 105B, Bulbul), check the bill (Document AI) and read or hear the answer in any of 10 Indian languages (Mayura, Bulbul).
 
-## Problem
+## Details for the curious
 
-Comparing a listing with nearby shop prices takes time. The assistant asks shops about availability and price so buyers can compare their options.
-
-## How it works
+### What the caller does
 
 The caller can ask about optional accessories, pickup discounts and the requested quantity when relevant, and about installation only for things a shop fits, such as an AC or a washing machine. It does not assume extra charges.
 
@@ -79,13 +298,15 @@ For a first quote at least 95% of the fetched listing price, the Hindi caller ca
 
 When a shop lowers its quote for one item, the next shop can hear that revised price. A size question from the buyer alone does not create separate offers.
 
+### The form, step by step
+
 1. Enter a product, paste a listing or upload a photo next to the product field. Check the name and online price if available.
 2. Enter an area or pincode, use your location or pick a spot on the map. Choose 2, 5 or 10 km and a call language. Browser practice only needs a product.
 3. Type or **Dictate** what matters. You have 600 characters. For example, “Any UK size from 8 to 12 works” or “Ask about both automatic and semi-automatic machines.” Stop dictation and edit the text before searching. Sarvam Dictate sends up to 25 seconds of audio to Sarvam. Choose the call language first. The default for dictation is Hindi. Type if voice input fails.
 4. An Amazon or Flipkart product link with a fetched price defaults to the listed price. Choose **Custom** to enter your own maximum. If the price cannot be fetched, enter a custom amount. Set **Target price** lower than the maximum if you enter both. Once a matching quote is at or below that price and within budget, the caller confirms it and stops negotiating. You decide whether to buy.
 5. Choose **Find my shop**. Search progress appears alongside the map on wide screens and above it on phones. The list and map show only shops with phone numbers. Select a numbered pin to see the shop name and distance when available. For slippers and flip-flops, footwear sellers appear first by distance. Between 10 am and 8 pm IST, **Call** and **Call selected** phone real shops, up to three at a time, after you confirm. Outside those hours the same buttons start browser practice, with any number of listed shops in the order you tick them. **Play the shopkeeper yourself instead** starts it at any time. Choose **Test as shopkeeper** once. Each conversation starts after the previous one finishes. Use **Hang up** to advance or **Stop all** to cancel. No shop receives a phone call in this mode.
 6. When the last call ends, a **Price comparison** table puts every shop side by side: first price, final price, how far it came down, bill and warranty, and the full conversation one click away.
-7. Choose **Share on WhatsApp** for a matching quote. Review the comparison, translate it or create and download a Sarvam Bulbul voiceover. On supported devices, **Share audio** opens the system share sheet for WhatsApp. For a catalogue voiceover, enter a verified script in the catalogue field in the selected language. WhatsApp opens with the text for you to review. Expand a completed shop and choose **Translate quote & summary** to read the offer in your chosen Indian language. Review the transcript, final price, bill and warranty details. Quotes outside the limits or with unconfirmed specifications stay out of the best-price comparison. The buyer decides whether to order. The app does not pay or book purchases.
+7. Choose **Share on WhatsApp** for a matching quote. Review the comparison, translate it or create and download a Sarvam Bulbul voiceover. On supported devices, **Share audio** opens the system share sheet for WhatsApp. For a catalogue voiceover, enter a verified script in the catalogue field in the selected language. WhatsApp opens with the text for you to review. Expand a completed shop and choose **Translate this** to read the offer in your chosen Indian language. Review the transcript, final price, bill and warranty details. Quotes outside the limits or with unconfirmed specifications stay out of the best-price comparison. The buyer decides whether to order. The app does not pay or book purchases.
 
 A shop returning a recent call can continue the conversation. Other incoming callers hear a short message.
 
@@ -93,7 +314,7 @@ When a shop quotes several variants together, the caller pauses bidding to keep 
 
 ### Practise comparing offers
 
-Each shop has a separate transcript in the conversation panel. The next shop can hear the best confirmed matching price from this practice round. A buyer’s unaccepted bid never counts. If voice is offline, type an in-stock quote for the requested item and choose **Send quote**. Select **Accept** to agree to the counteroffer. Text practice runs in the current tab and disappears on reload.
+Each shop has a separate transcript in the conversation panel. The next shop can hear the best confirmed matching price from this practice round. A buyer’s unaccepted bid never counts. If voice is offline, type an in-stock quote for the requested item and choose **Send price**. Select **Say yes** to agree to the counteroffer. Text practice runs in the current tab and disappears on reload.
 
 For example, with no tighter limit, if one seller quotes ₹294 and the next asks ₹300, the caller can ask for ₹290. A ₹280 stop threshold keeps the bid under ₹280. A cheaper quote never justifies raising the offer. A price comparison does not place an order.
 
@@ -146,9 +367,9 @@ claude mcp add --transport http save-some-cash https://save-some-cash.13-207-128
 
 Then say: "Read my last 5 test calls and tell me what to improve." It uses `list_calls` and `get_conversation`, which include reply times and a link to each test's recording. The same list, with a player, is at `/calls`. To be recorded in the browser, open the site with `#team` at the end of the address and enter the code first. A code goes in the server's `TESTERS` as `github-name:code:mobile`.
 
-### API and deployment
+### Deployment
 
-See [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the [OpenAPI description](https://save-some-cash.13-207-128-220.sslip.io/openapi.json). The MCP endpoint is `/mcp`. The JSON endpoint is `POST /api/v1/<tool>`. Use `find_shops`, `call_shops`, `get_search`, `get_conversation` and `list_calls`. Only `list_calls` requires authorization.
+The full API is [above](#4-plain-api-from-any-code). See also [agent setup](https://save-some-cash.13-207-128-220.sslip.io/agents) and the [OpenAPI description](https://save-some-cash.13-207-128-220.sslip.io/openapi.json).
 
 [Server setup](deploy/setup.sh) installs the app on Ubuntu. The [updater](deploy/update.sh) checks main every minute. It tests a candidate before switching versions and waits while a call or search is active.
 

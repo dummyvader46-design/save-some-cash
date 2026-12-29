@@ -196,7 +196,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 .market .links{gap:4px 9px;font-size:14px}
 .market .callone{padding:0 10px}
 }
-@media(max-width:430px){.market header nav a{display:none}.market .control select{padding-left:10px;font-size:14px}.control:has(select) svg{display:none}}
+@media(max-width:430px){.market header nav a:not(.watch){display:none}.market .control select{padding-left:10px;font-size:14px}.control:has(select) svg{display:none}}
 .market .hero img{mask-image:radial-gradient(ellipse 68% 69% at 50% 52%,#000 61%,transparent 100%);width:96%;justify-self:end}
 .market .hero p{max-width:39ch}
 .market .hero{padding-block:18px 12px}
@@ -389,7 +389,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:12px 0}dt{fo
 }
 
 .market .hero h1{font-family:"DM Sans",system-ui,sans-serif;font-size:clamp(42px,4.9vw,68px);font-weight:600;line-height:1.35;letter-spacing:-.045em;max-width:15ch;text-wrap:balance}
-.market .hero h1 .headline-accent,.market .hero h1 .headline-home{border-radius:.16em;padding:0 .09em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.market .hero h1{position:relative;z-index:0}
+.market .hero h1 .headline-accent,.market .hero h1 .headline-home{position:relative;z-index:-1;border-radius:.16em;padding:0 .09em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .market .hero h1 .headline-accent{color:#075e40;background:#e0f0dc}
 .market .hero h1 .headline-home{color:#705011;background:#fff0bc}
 @media(max-width:700px){.market .hero h1{font-size:clamp(38px,9vw,56px)}}
