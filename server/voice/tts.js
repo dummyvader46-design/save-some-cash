@@ -3,7 +3,7 @@ import { WebSocket } from 'ws';
 import { config, log } from '../config.js';
 
 // One voice on every call, whatever the language, so it stays the same person when the language changes mid-call
-const SPEAKER = 'ashutosh_hi_conversational';
+const SPEAKER = 'ishita_hi_ads_informal';
 const BULBUL = 'bulbul:v4-flash'; // speaks all 11 languages
 
 let client;
@@ -30,6 +30,11 @@ async function googleSay(text, lang, push, signal) {
   });
 }
 
+// A feeling for one line, as a cue the main voice acts on and never reads out: gently pleading when she asks for less, warm when she
+// says hello or thank you. Most lines get none, so it never sounds put on. The backup voice has no such cues, so it gets the plain words.
+const CUES = { coax: '<sad>', warm: '<happy>' };
+const acted = (text, mood, model) => (model !== BULBUL && CUES[mood] ? CUES[mood] + text : text);
+
 // The main voice can stop working: its access can end, or it can have a bad minute. Then Bulbul v4 Flash says the line instead,
 // in the same speaker's voice, and keeps the job for five minutes before the main voice is tried again.
 let backupUntil = 0;
@@ -49,7 +54,7 @@ const next = () => {
   const go = urgent.shift() || later.shift();
   go ? go() : busy--;
 };
-async function streamSay(text, lang, push, signal) {
+async function streamSay(text, lang, push, signal, mood) {
   await turn(!!signal);
   try {
     if (signal?.aborted) return;
@@ -58,7 +63,7 @@ async function streamSay(text, lang, push, signal) {
     for (let tries = 0; ; tries++) {
       const model = voiceNow();
       try {
-        return await streamOnce(text, lang, out, signal, model);
+        return await streamOnce(acted(text, mood, model), lang, out, signal, model);
       } catch (e) {
         if (signal?.aborted) throw e;
         const full = /^voice 429/.test(e.message);
@@ -159,12 +164,12 @@ export class Voice {
     if (this.closed) return ws.terminate();
     this.idle.set(lang, [...(this.idle.get(lang) || []), ws]);
   }
-  async say(text, lang, push, signal) {
+  async say(text, lang, push, signal, mood) {
     if (signal?.aborted) return;
     // Pronounce this brand as a word while leaving the transcript unchanged.
     text = text.replace(/\bSPARX\b/gi, lang === 'hi-IN' ? 'स्पार्क्स' : 'Sparks');
     if (config.tts === 'google') return googleSay(text, lang, push, signal);
-    if (config.streamVoice) return streamSay(text, lang, push, signal);
+    if (config.streamVoice) return streamSay(text, lang, push, signal, mood);
     const ws = (this.idle.get(lang) || []).shift() || (await this.open(lang));
     return new Promise((resolve, reject) => {
       const finish = (fn, x, keep) => {
@@ -202,13 +207,13 @@ export class Voice {
 
 // fixed lines (greeting, "hello?") are made once and kept, so they play with no wait
 const kept = new Map();
-export function keep(text, lang) {
-  const k = `${config.tts}|${config.streamVoice}|${lang}|${text}`;
+export function keep(text, lang, mood = '') {
+  const k = `${config.tts}|${config.streamVoice}|${lang}|${mood}|${text}`;
   if (!kept.has(k)) {
     if (kept.size > 400) kept.delete(kept.keys().next().value);
     const v = new Voice();
     const parts = [];
-    const p = v.say(text, lang, b => parts.push(b)).then(() => Buffer.concat(parts)).finally(() => v.close());
+    const p = v.say(text, lang, b => parts.push(b), undefined, mood).then(() => Buffer.concat(parts)).finally(() => v.close());
     kept.set(k, p);
     p.catch(e => (kept.delete(k), log('voice line not made:', e.message)));
   }

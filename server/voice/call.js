@@ -67,13 +67,13 @@ export class Call extends EventEmitter {
     this.greeted = true;
     clearTimeout(this.pickup);
     this.heard = '';
-    await this.fixed(this.facts.greeting || line(this.lang, 'hello', this.facts.product));
+    await this.fixed(this.facts.greeting || line(this.lang, 'hello', this.facts.product), this.lang, 'warm');
   }
   // a line made ahead of time
-  async fixed(text, lang = this.lang) {
+  async fixed(text, lang = this.lang, mood = '') {
     const turn = ++this.turn;
     this.dropDraft();
-    const audio = await keep(text, lang).catch(() => null);
+    const audio = await keep(text, lang, mood).catch(() => null);
     if (!audio || turn !== this.turn || this.over) return;
     this.push('us', text);
     this.sound(audio, this.playing[this.playing.push({ text, from: 0, to: 0 }) - 1]);
@@ -272,17 +272,17 @@ export class Call extends EventEmitter {
       m.push({ role: 'system', content: context.instruction + ' Speak without any price or amount. This takes precedence over the usual closing checklist.' });
       return { m, offer: null, noPrice: true, closeHindi: context.closeHindi, askHindi: context.askHindi };
     }
-    const { note, offer } = turnNote(this.facts, this.quotes, this.offers, this.lang, this.unsure, {
+    const { note, offer, mood } = turnNote(this.facts, this.quotes, this.offers, this.lang, this.unsure, {
       asked: this.asked, firm: this.firm || context.soft === 'firm', last: this.lines.findLast(l => l.who === 'shop' && !l.aside)?.text,
       told: this.lines.some(l => l.who === 'us' && prices(l.text).some(n => n === this.facts.rival?.price || n === this.facts.onlinePrice)),
     });
     const competitor = this.facts.rival?.price;
     if (context.soft === 'annoyed') m.push({ role: 'system', content: context.instruction });
     if (this.lang === 'hi-IN' && offer && !this.offers.length && competitor && competitor < this.quotes.at(-1) && offer < competitor && this.facts.rival.practice) {
-      return { m, offer, comparison: competitor };
+      return { m, offer, comparison: competitor, mood: 'coax' };
     }
     m.findLast(x => x.role === 'user').content += `\n${note}`;
-    return { m, offer, plan: stepsIn(note).at(-1) };
+    return { m, offer, mood, plan: stepsIn(note).at(-1) };
   }
   async answer() {
     const begin = () => {
@@ -343,7 +343,7 @@ export class Call extends EventEmitter {
     }, Math.max(0, ms));
   }
   async write(d, again) {
-    const { m, offer, noPrice, closeHindi, comparison, askHindi, plan } = again || this.messages();
+    const { m, offer, noPrice, closeHindi, comparison, askHindi, plan, mood } = again || this.messages();
     Object.assign(d, { offer, plan, steps: [] });
     let buf = '', raw = '', blocked = false;
     const add = text => {
@@ -357,6 +357,8 @@ export class Call extends EventEmitter {
       d.sentences.push(s);
       // the one question of this turn. "दो हज़ार चार सौ?" is only an echo, and with a price to ask for, that is the question
       d.asked = /[?？]$/.test(t) && (offer ? prices(t).includes(offer) : prices(t).length ? wordCount(t) > 6 : wordCount(t) > 2);
+      // she pleads only on the sentence that asks for less, and is warm only on the first words of a thank-you
+      const feel = d.end || mood === 'warm' ? (d.sentences.length === 1 ? 'warm' : '') : mood === 'coax' && /[?？]$/.test(t) ? 'coax' : '';
       const voiceStart = Date.now();
       const language = this.lang;
       this.voice
@@ -367,7 +369,7 @@ export class Call extends EventEmitter {
           });
           s.parts.push(b);
           this.deliver(d);
-        }, d.stop.signal)
+        }, d.stop.signal, feel)
         .catch(e => log('voice:', e.message))
         .finally(() => ((s.done = true), this.deliver(d)));
     };
@@ -414,7 +416,7 @@ export class Call extends EventEmitter {
       m.push({ role: 'system', content: blocked === 'language'
         ? `Your reply was in the wrong language, so it was not spoken. Say it again only in ${LANGS[this.lang].name}${this.lang === 'en-IN' ? ', in English letters' : ', in its own script'}.`
         : 'Your reply quoted a price that is not in your notes, so it was not spoken. Reply again without mentioning any other seller.' });
-      return this.write(d, { m, offer, plan });
+      return this.write(d, { m, offer, plan, mood });
     }
     d.steps = stepsIn(raw).slice(0, d.asked ? 1 : 9);
     if (!d.steps.length && plan && (d.asked || /[?？]\s*$/.test(raw))) d.steps = [plan]; // it forgot the tag
@@ -486,7 +488,7 @@ export class Call extends EventEmitter {
   }
 }
 export const prepare = (facts, lang) => {
-  keep(facts.greeting || line(lang, 'hello', facts.product), lang);
+  keep(facts.greeting || line(lang, 'hello', facts.product), lang, 'warm');
   for (const k of ['nudge', 'hold', 'think']) keep(line(lang, k), lang);
 };
 export { isListening };

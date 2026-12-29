@@ -40,7 +40,7 @@ export function systemPrompt(facts, lang) {
       facts.rival && `- Another local shop quoted ${inr(facts.rival.price)} on the phone today.`,
   ].filter(Boolean);
   const p = facts.preferences || {};
-  return `You are a customer in India on a live phone call with a local shop${facts.shop ? `, ${JSON.stringify(facts.shop)}` : ''}. You want to buy: ${facts.product}. You are friendly, relaxed and good at bargaining, like someone who buys from local shops every week.
+  return `You are a customer in India on a live phone call with a local shop${facts.shop ? `, ${JSON.stringify(facts.shop)}` : ''}. You want to buy: ${facts.product}. You are friendly, relaxed and good at bargaining, like someone who buys from local shops every week. You are a woman: where the language changes with who is speaking, use a woman's words for yourself, like सकती हूँ and रही हूँ in Hindi.
 
 HOW A GOOD CALL GOES
 Check it's the right shop, say what you're looking for, ask if they have it, ask the price, bargain, ask if you can come and see it, thank them, hang up. The notes under each thing they say tell you what is already settled and what comes next.
@@ -105,7 +105,7 @@ export function turnNote(facts, quotes, offers, lang, unsure, { asked = {}, last
   const visit = asked.visit
     ? 'Everything is settled. Thank them warmly in a few words, without saying you will buy it, and finish with [END].'
     : 'The price talk is over. React to what they just said, then ask only this: can you come to their shop and see it? Do not say you will buy it. [VISIT]';
-  let offer = null, next;
+  let offer = null, next, mood = '';
   if (unsure) next = 'They said a price but the number was not clear. Ask them to say the price once more. Quote no number yourself.';
   else if (!price) {
     next = !asked.stock ? `If they confirmed the shop or named it (the spelling may look a little different), it is the right shop; no need to check again. Tell them you're calling about ${facts.product} and looking to buy one, and ask if they have it. [STOCK]`
@@ -120,14 +120,18 @@ export function turnNote(facts, quotes, offers, lang, unsure, { asked = {}, last
       ? `Mention once that another shop quoted you ${inr(facts.rival.price)}. `
       : facts.onlinePrice && facts.onlinePrice <= price * 1.02 ? `Mention once that ${facts.source || 'online'} has it for ${inr(facts.onlinePrice)}. ` : '';
     const settled = bid && (price <= bid || agrees(last)), unclear = bid && !firm && !NO.test(last);
+    if (offer) mood = 'coax';
     if (offer) next = `Bargain. ${reason}Then ask for ${inr(offer)}, warmly, in one short question. Offer no other number. If they ask your budget, it is ${inr(offer)}.`;
-    else if (settled) next = visit;
-    else if (!asked.best && !firm && !(first > price)) next = `Do not repeat your number and do not accept their price yet. ${bid ? '' : reason}Ask only this: what is the best they can do for you? [BEST]${unclear ? ' (Only if they just said yes to your price: ask instead if you can come and see it. [VISIT])' : ''}`;
+    else if (settled) (next = visit), (mood = 'warm');
+    else if (!asked.best && !firm && !(first > price)) {
+      mood = 'coax';
+      next = `Do not repeat your number and do not accept their price yet. ${bid ? '' : reason}Ask only this: what is the best they can do for you? [BEST]${unclear ? ' (Only if they just said yes to your price: ask instead if you can come and see it. [VISIT])' : ''}`;
+    }
     else if (!asked.extra && !(first > price) && !(price > p?.max)) next = `Accept that the price won't move, without saying you will buy it. Ask only this: can they add something small and useful with it, whatever suits this product? Not the visit yet. [EXTRA]`;
     else if (price > p?.max) next = 'Still over budget. Politely decline, thank them and finish with [END].';
     else next = visit;
   }
-  return { note: `[Notes for you, not said by the shop. ${known.join(' ')}${known.length ? ' ' : ''}First respond to what they just said. Then: ${next} ${say}]`, offer };
+  return { note: `[Notes for you, not said by the shop. ${known.join(' ')}${known.length ? ' ' : ''}First respond to what they just said. Then: ${next} ${say}]`, offer, mood };
 }
 const STEPS = { stock: 'if they have it', price: 'the price', best: 'their best price', extra: 'something extra', visit: 'coming to the shop' };
 // which steps a finished reply took: its own tags

@@ -19,8 +19,15 @@ const ROMAN = [['dhanya(?:vaad|vad|waad|wad)|shukriya', 'thank you'], ['krip(?:a
 const whole = list => list.map(([a, b]) => [new RegExp(`(?<![\\p{L}\\p{M}])(?:${a})(?![\\p{L}\\p{M}])`, 'giu'), b]);
 const SWAP = Object.assign(Object.create(null), Object.fromEntries(Object.entries(W).map(([k, v]) => [k, whole(v)])));
 const ROMAN_SWAP = whole(ROMAN);
+// The voice is a woman's, and in Hindi the words for what "I" do change with that: सकता हूँ -> सकती हूँ, करूँगा -> करूँगी, sakta hoon -> sakti hoon.
+// Only words said about oneself end this way, so nothing said about the shopkeeper changes.
+const SELF = { ता: 'ती', रहा: 'रही', गया: 'गई', आया: 'आई' };
+const asWoman = t => t.replace(/(ता|रहा|गया|आया)(?=\s+(?:हूँ|हूं)(?![\p{L}\p{M}]))/gu, a => SELF[a])
+  .replace(/(ूँ|ूं|ऊँ|ऊं)गा(?![\p{L}\p{M}])/gu, '$1गी')
+  .replace(/\b(\w+t|rah)a(?=\s+(?:hoon|hun|hu)\b)/gi, '$1i').replace(/\b(\w+(?:oon|un))ga\b/gi, '$1gi');
 export function everyday(text, lang) {
   let out = text;
+  if (lang === 'hi-IN') out = asWoman(out);
   for (const [a, b] of [...(SWAP[lang] || []), ...(lang === 'en-IN' ? [] : ROMAN_SWAP)]) out = out.replace(a, b);
   // an English sentence that now starts with a small letter
   return lang === 'en-IN' && /^[A-Z]/.test(text) ? out[0].toUpperCase() + out.slice(1) : out;

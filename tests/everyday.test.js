@@ -26,3 +26,10 @@ test('the lines it always says are everyday words already, in all 11 languages',
     assert.ok(wordRule(lang).length < 700);
   }
 });
+
+test('the caller has a woman’s voice, so her Hindi says so, and nobody else’s words change', () => {
+  assert.equal(everyday('मैं आ सकता हूँ? मैं देख रहा हूँ, फिर बताऊँगा।', 'hi-IN'), 'मैं आ सकती हूँ? मैं देख रही हूँ, फिर बताऊँगी।');
+  assert.equal(everyday('Main dhoondh sakta hoon, kal aaunga.', 'hi-IN'), 'Main dhoondh sakti hoon, kal aaungi.');
+  assert.equal(everyday('आप क्या बता रहे हैं? वो आएगा।', 'hi-IN'), 'आप क्या बता रहे हैं? वो आएगा।');
+  assert.equal(everyday('unga price sollunga', 'ta-IN'), 'unga price sollunga');
+});

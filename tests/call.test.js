@@ -166,11 +166,44 @@ test('a voice that streams over HTTP: phone-format sound, the same speaker in ev
       await new Voice().say('ok', lang, b => (n += b.length));
       const sent = S.streamed.at(-1);
       assert.equal(n, 1600);
-      assert.equal(sent.speaker, 'ashutosh_hi_conversational', lang); // one voice, so it is the same person after a language switch
+      assert.equal(sent.speaker, 'ishita_hi_ads_informal', lang); // one voice, so it is the same person after a language switch
       assert.deepEqual([sent.model, sent.language_code, sent.speech_sample_rate, sent.output_audio_codec], ['some-voice', lang, 8000, 'mulaw']);
     }
     S.streamFails = true;
     await assert.rejects(new Voice().say('ok', 'hi-IN', () => {}), e => /voice 400/.test(e.message) && !e.message.includes('some-voice'));
+  } finally {
+    config.streamVoice = '';
+    S.streamFails = false;
+    mainVoiceBack();
+  }
+});
+test('she pleads when she asks for less, is warm at hello, and the cue never reaches the words or the backup voice', async () => {
+  const { config } = await import('../server/config.js');
+  const { Voice, keep, mainVoiceBack } = await import('../server/voice/tts.js');
+  const { turnNote } = await import('../server/bargain.js');
+  const facts = { product: 'iPhone 16', onlinePrice: 69900 };
+  assert.equal(turnNote(facts, [68500], [], 'hi-IN', false, {}).mood, 'coax');
+  assert.equal(turnNote(facts, [], [], 'hi-IN', false, {}).mood, ''); // most lines are said plainly
+  config.streamVoice = 'some-voice';
+  try {
+    const v = new Voice();
+    await v.say('थोड़ा कम कीजिए ना?', 'hi-IN', () => {}, undefined, 'coax');
+    assert.equal(S.streamed.at(-1).text, '<sad>थोड़ा कम कीजिए ना?');
+    await v.say('ठीक है।', 'hi-IN', () => {});
+    assert.equal(S.streamed.at(-1).text, 'ठीक है।');
+    await keep('नमस्ते!', 'hi-IN', 'warm');
+    assert.equal(S.streamed.at(-1).text, '<happy>नमस्ते!');
+    S.streamFails = 'some-voice';
+    await v.say('थोड़ा कम कीजिए ना?', 'hi-IN', () => {}, undefined, 'coax');
+    assert.deepEqual([S.streamed.at(-1).model, S.streamed.at(-1).text], ['bulbul:v4-flash', 'थोड़ा कम कीजिए ना?']); // it would read the cue aloud
+    S.streamFails = false;
+    mainVoiceBack();
+    S.reply = () => 'अच्छा। थोड़ा कम कर दीजिए ना, 62,000 में? [BEST]';
+    const c = await start('hi-IN');
+    await c.say('68,500 का है');
+    await until(() => c.us().length);
+    assert.ok(c.us().every(l => !/[<>]/.test(l.text)), 'the transcript stays clean');
+    c.call.end('test');
   } finally {
     config.streamVoice = '';
     S.streamFails = false;
@@ -192,7 +225,7 @@ test('when the main voice stops working, Bulbul v4 Flash says the same line, in 
       assert.equal(n, 1600, lang); // said once, in full
       const sent = S.streamed.slice(from);
       assert.deepEqual(sent.map(s => s.model), ['some-voice', 'bulbul:v4-flash']);
-      assert.deepEqual([sent[1].speaker, sent[1].language_code, sent[1].text], ['ashutosh_hi_conversational', lang, 'ok']);
+      assert.deepEqual([sent[1].speaker, sent[1].language_code, sent[1].text], ['ishita_hi_ads_informal', lang, 'ok']);
     }
     const from = S.streamed.length;
     await new Voice().say('ok', 'hi-IN', () => {});
